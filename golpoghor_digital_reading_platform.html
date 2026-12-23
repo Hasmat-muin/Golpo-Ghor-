@@ -381,6 +381,35 @@
                     <!-- Populated by renderAdminList() -->
                 </div>
 
+                <!-- Cloudinary Settings -->
+                <div class="pt-2 pb-2 border-b border-borderline">
+                    <div class="flex items-center justify-between mb-2">
+                        <p class="text-xs font-medium text-navy" data-i18n="cloudinaryTitle">Cloudinary স্টোরেজ সেটিংস</p>
+                        <span id="cloudinaryStatusBadge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface text-slate border border-borderline">Not Connected</span>
+                    </div>
+                    <form onsubmit="saveCloudinarySettings(event)" class="space-y-2.5">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input
+                                id="cldCloudName"
+                                type="text"
+                                placeholder="Cloud Name (যেমন: dxyz123)"
+                                class="h-9 px-3.5 text-xs bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40"
+                            >
+                            <input
+                                id="cldUploadPreset"
+                                type="text"
+                                placeholder="Unsigned Upload Preset"
+                                class="h-9 px-3.5 text-xs bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40"
+                            >
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-[10px] text-slate/80">Cloudinary Dashboard → Settings → Upload → Add Unsigned Preset</p>
+                            <button type="submit" class="h-8 px-4 rounded-lg bg-navy text-white text-xs font-medium hover:bg-navy/90 transition-colors shrink-0" data-i18n="saveBtn">সংরক্ষণ</button>
+                        </div>
+                    </form>
+                    <p id="cldSaveMsg" class="hidden text-xs mt-1.5"></p>
+                </div>
+
                 <!-- Change Password Form -->
                 <div class="pt-2">
                     <p class="text-xs font-medium text-navy mb-2" data-i18n="changePwdTitle">অ্যাডমিন পাসওয়ার্ড পরিবর্তন করুন</p>
@@ -449,7 +478,7 @@
                         </div>
                         <div class="flex-1">
                             <input id="upCoverInput" type="file" accept="image/png,image/jpeg,image/webp" onchange="previewCoverImage(event)" class="block w-full text-xs text-slate file:mr-3 file:py-2 file:px-3.5 file:rounded-full file:border file:border-borderline file:text-xs file:font-medium file:bg-white file:text-navy hover:file:bg-surface cursor-pointer">
-                            <p class="text-[11px] text-slate/80 mt-1.5">PNG, JPG বা WebP (সর্বোচ্চ 1.5MB)</p>
+                            <p class="text-[11px] text-slate/80 mt-1.5">PNG, JPG বা WebP (Cloudinary সেট করা থাকলে সরাসরি ক্লাউডে সেভ হবে)</p>
                         </div>
                     </div>
                 </div>
@@ -459,7 +488,7 @@
                     <label class="block text-xs font-medium text-navy mb-1.5" data-i18n="labelPdf">পিডিএফ ফাইল আপলোড (ঐচ্ছিক)</label>
                     <div class="p-3 rounded-xl border border-dashed border-borderline bg-surface">
                         <input id="upPdfInput" type="file" accept="application/pdf" onchange="handlePdfFileSelect(event)" class="block w-full text-xs text-slate file:mr-3 file:py-2 file:px-3.5 file:rounded-full file:border file:border-borderline file:text-xs file:font-medium file:bg-white file:text-navy hover:file:bg-surface cursor-pointer">
-                        <p id="pdfFileName" class="text-[11px] text-slate/80 mt-1.5">PDF আপলোড করলে নিচে লেখা না লিখলেও চলবে (সর্বোচ্চ 3MB)</p>
+                        <p id="pdfFileName" class="text-[11px] text-slate/80 mt-1.5">PDF আপলোড করলে নিচে লেখা না লিখলেও চলবে (Cloudinary হলে বড় PDF ও চলবে)</p>
                     </div>
                 </div>
 
@@ -471,7 +500,7 @@
 
                 <div class="pt-2 flex items-center justify-end gap-2">
                     <button type="button" onclick="closeUploadModal()" class="px-4 py-2 text-xs font-medium text-slate hover:text-navy rounded-full border border-borderline hover:bg-surface transition-colors" data-i18n="cancelBtn">বাতিল</button>
-                    <button type="submit" class="px-5 py-2 text-xs font-medium text-white bg-navy rounded-full hover:bg-navy/90 transition-colors" data-i18n="publishBtn">প্রকাশ করুন</button>
+                    <button type="submit" id="publishSubmitBtn" class="px-5 py-2 text-xs font-medium text-white bg-navy rounded-full hover:bg-navy/90 transition-colors disabled:opacity-60" data-i18n="publishBtn">প্রকাশ করুন</button>
                 </div>
             </form>
         </div>
@@ -491,6 +520,8 @@
                 unlockBtn: 'প্রবেশ করুন',
                 changePwdTitle: 'অ্যাডমিন পাসওয়ার্ড পরিবর্তন করুন',
                 savePwdBtn: 'সংরক্ষণ করুন',
+                cloudinaryTitle: 'Cloudinary স্টোরেজ সেটিংস',
+                saveBtn: 'সংরক্ষণ',
                 uploadModalTitle: 'নতুন গল্প, বই বা কমিক্স যোগ করুন',
                 labelType: 'ধরন',
                 labelAge: 'বয়স',
@@ -534,6 +565,8 @@
                 unlockBtn: 'Unlock',
                 changePwdTitle: 'Change Admin Password',
                 savePwdBtn: 'Save',
+                cloudinaryTitle: 'Cloudinary Storage Settings',
+                saveBtn: 'Save',
                 uploadModalTitle: 'Add New Story, Book or Comic',
                 labelType: 'Type',
                 labelAge: 'Age Group',
@@ -764,76 +797,22 @@
                         <circle cx="100" cy="136" r="7" fill="#c5a059"/>
                     </svg>`,
                 contentBn: [
-                    'লাইব্রেরির একেবারে কোণের তাক থেকে পুরনো ডায়েরিটা বের করতেই একটা ভাঁজ করা হলুদ চিঠি মেঝেতে পড়ে গেল। চিঠির ওপর কোনো নাম নেই, শুধু লেখা— "যখন বৃষ্টি নামবে, তখন খোলা জানালা দিয়ে আকাশটা দেখো।"',
-                    'সেই বিকেলটা ছিল মেঘলা। অহনা চিঠিটা হাতে নিয়ে বারান্দায় দাঁড়াল। কে লিখেছিল এই চিঠি? সেই প্রশ্নের উত্তর খুঁজতেই শুরু হলো তার জীবনের সবচেয়ে সুন্দর যাত্রা।'
+                    'মেঘলা বিকেলে জানালার পাশে বসে পুরনো চিঠিগুলো খুলে দেখলে মনে হয়, সময় যেন থেমে গেছে। কিছু শব্দ কখনো পুরনো হয় না, শুধু আরও গভীর হয়ে ওঠে।'
                 ],
                 contentEn: [
-                    'When Ahona pulled the worn diary from the corner shelf of the library, a folded yellow letter slipped to the floor. There was no name—only a single line: "When the rain begins, open the window and look up."',
-                    'That afternoon the sky hung low with silver clouds. Holding the letter, she stepped onto the veranda, wondering who had left it behind—and unwittingly began the quietest, most unforgettable journey of her life.'
-                ]
-            },
-            {
-                id: 'story-3',
-                type: 'story',
-                age: 'teens',
-                titleBn: 'নীরব পাহাড়ের বাঁশি',
-                titleEn: 'Flute of the Quiet Hills',
-                authorBn: 'অরিত্র সেন',
-                authorEn: 'Aritra Sen',
-                coverBg: '#eef3f2',
-                coverSvg: `
-                    <svg viewBox="0 0 200 260" class="w-full h-full">
-                        <rect width="200" height="260" fill="#eef3f2"/>
-                        <circle cx="135" cy="78" r="24" fill="#c5a059" opacity="0.85"/>
-                        <path d="M0 190 L 68 115 L 138 190 Z" fill="#64748b" opacity="0.4"/>
-                        <path d="M62 205 L 135 128 L 200 205 Z" fill="#0f2635"/>
-                        <rect x="0" y="190" width="200" height="70" fill="#0f2635"/>
-                    </svg>`,
-                contentBn: [
-                    'প্রতিদিন কুয়াশা নামার সময় দূরের পাহাড়ের ঢাল থেকে একটা বাঁশির সুর ভেসে আসত। শহরের কোলাহল ছেড়ে আসা তানিম অবাক হয়ে সেই সুর শুনত।',
-                    'একদিন সাহস করে সে পাহাড়ি পথ ধরে ওপরে উঠল। সেখানে দেখা মিলল এক বৃদ্ধ কাঠুরের। তিনি হেসে বললেন, "সুরটা শুধু বাঁশির নয় বাবা, এই পাহাড়ের নীরবতাও এতে মিশে আছে।"'
-                ],
-                contentEn: [
-                    'Every evening as mist rolled across the valley, a soft flute melody drifted down from the ridge. Having left the clamor of the city behind, Tanim listened in quiet wonder.',
-                    'One morning he finally climbed the narrow trail and met an old woodcutter sitting beneath a pine. The old man smiled: "The music does not come from the bamboo alone—it carries the stillness of the hills."'
-                ]
-            },
-            {
-                id: 'book-3',
-                type: 'book',
-                age: 'adults',
-                titleBn: 'নদী ও নক্ষত্রের কথা',
-                titleEn: 'Of Rivers & Stars',
-                authorBn: 'ফারহানা করিম',
-                authorEn: 'Farhana Karim',
-                coverBg: '#eaeef2',
-                coverSvg: `
-                    <svg viewBox="0 0 200 260" class="w-full h-full">
-                        <rect width="200" height="260" fill="#eaeef2"/>
-                        <circle cx="100" cy="82" r="18" fill="#c5a059"/>
-                        <path d="M0 148 Q 50 132, 100 148 T 200 148" fill="none" stroke="#0f2635" stroke-width="3"/>
-                        <path d="M0 172 Q 50 156, 100 172 T 200 172" fill="none" stroke="#0f2635" stroke-width="2.5" opacity="0.55"/>
-                        <path d="M0 196 Q 50 180, 100 196 T 200 196" fill="none" stroke="#c5a059" stroke-width="2"/>
-                    </svg>`,
-                contentBn: [
-                    'মানুষ আর নদীর ভেতর একটা অদ্ভুত মিল আছে। দুজনেই নিরন্তর বয়ে চলে—কখনও শান্ত, কখনও উত্তাল, তবুও নতুন দিগন্তের খোঁজে।',
-                    'রাতের আকাশে নক্ষত্ররা যেমন নাবিকদের পথ দেখায়, তেমনি কিছু প্রিয় বই ও মানুষের স্মৃতি আমাদের জীবনের কঠিন সময়গুলোতে নিঃশব্দে পথ দেখিয়ে নিয়ে যায়।'
-                ],
-                contentEn: [
-                    'There is a quiet kinship between people and rivers. Both keep moving—sometimes gentle, sometimes restless—always searching for a wider horizon.',
-                    'Just as stars guide sailors across dark waters, a handful of beloved books and memories silently light our way through difficult seasons.'
+                    'Opening old letters by the window on a cloudy afternoon feels like stepping outside of time. Some words never age; they only grow gentler.'
                 ]
             }
         ];
 
-        // --- 3. State (with localStorage persistence) ---
-        let state = {
+        // --- 3. Application State ---
+        const state = {
             lang: localStorage.getItem('gg_lang') || 'bn',
-            bookmarks: JSON.parse(localStorage.getItem('gg_bookmarks') || '[]'),
-            category: 'all',     // all | comic | story | book
-            age: 'all',          // all | kids | teens | adults
+            category: 'all',
+            age: 'all',
             search: '',
             showingSaved: false,
+            bookmarks: JSON.parse(localStorage.getItem('gg_bookmarks') || '[]'),
             reader: {
                 item: null,
                 fontSize: 18,
@@ -841,20 +820,98 @@
             }
         };
 
-        // --- 4. Init ---
-        window.onload = () => {
-            loadCustomItems();
-            loadSavedLogo();
-            applyLanguage();
-            updateSavedCounter();
-            renderGrid();
-            lucide.createIcons();
-        };
-
-        // --- 4a. User Uploaded Stories / Books / Covers (localStorage) ---
+        // --- 4a. User Uploaded Stories / Books / Covers (Cloudinary + localStorage fallback) ---
+        let uploadedCoverFile = null;
         let uploadedCoverDataUrl = '';
+        let uploadedPdfFile = null;
         let uploadedPdfDataUrl = '';
         let uploadedPdfName = '';
+
+        // Cloudinary Helpers (Unsigned Upload)
+        function getCloudinaryConfig() {
+            return {
+                cloudName: (localStorage.getItem('gg_cld_cloud_name') || 'ic7r87sy').trim(),
+                uploadPreset: (localStorage.getItem('gg_cld_upload_preset') || 'goploghor').trim()
+            };
+        }
+
+        function isCloudinaryConfigured() {
+            const cfg = getCloudinaryConfig();
+            return Boolean(cfg.cloudName && cfg.uploadPreset);
+        }
+
+        function loadCloudinarySettingsUI() {
+            const cfg = getCloudinaryConfig();
+            const nameInput = document.getElementById('cldCloudName');
+            const presetInput = document.getElementById('cldUploadPreset');
+            const badge = document.getElementById('cloudinaryStatusBadge');
+            if (!nameInput || !presetInput || !badge) return;
+
+            nameInput.value = cfg.cloudName;
+            presetInput.value = cfg.uploadPreset;
+
+            if (cfg.cloudName && cfg.uploadPreset) {
+                badge.textContent = state.lang === 'bn' ? 'সংযুক্ত' : 'Connected';
+                badge.className = 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+            } else {
+                badge.textContent = state.lang === 'bn' ? 'সংযুক্ত নয়' : 'Not Connected';
+                badge.className = 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface text-slate border border-borderline';
+            }
+        }
+
+        function saveCloudinarySettings(event) {
+            event.preventDefault();
+            const cloudName = document.getElementById('cldCloudName').value.trim();
+            const uploadPreset = document.getElementById('cldUploadPreset').value.trim();
+            const msg = document.getElementById('cldSaveMsg');
+
+            localStorage.setItem('gg_cld_cloud_name', cloudName);
+            localStorage.setItem('gg_cld_upload_preset', uploadPreset);
+            loadCloudinarySettingsUI();
+
+            msg.classList.remove('hidden', 'text-red-600', 'text-emerald-600');
+            if (cloudName && uploadPreset) {
+                msg.textContent = state.lang === 'bn' ? 'Cloudinary সেটিংস সংরক্ষিত হয়েছে! এখন ছবি ও PDF সরাসরি ক্লাউডে আপলোড হবে।' : 'Cloudinary connected! Images & PDFs will now upload directly to the cloud.';
+                msg.classList.add('text-emerald-600');
+            } else {
+                msg.textContent = state.lang === 'bn' ? 'Cloudinary সংযোগ সরানো হয়েছে (লোকাল মোড চালু)।' : 'Cloudinary cleared (using local browser storage).';
+                msg.classList.add('text-slate');
+            }
+        }
+
+        async function uploadToCloudinary(file, resourceType = 'auto') {
+            const { cloudName, uploadPreset } = getCloudinaryConfig();
+            const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${resourceType}/upload`;
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('upload_preset', uploadPreset);
+
+            const res = await fetch(endpoint, { method: 'POST', body: formData });
+            const data = await res.json();
+            if (!res.ok || !data.secure_url) {
+                throw new Error((data.error && data.error.message) || 'Cloudinary upload failed');
+            }
+            return data.secure_url;
+        }
+
+        function previewCoverImage(event) {
+            const file = event.target.files[0];
+            const previewBox = document.getElementById('coverPreviewBox');
+            if (!file) {
+                uploadedCoverFile = null;
+                uploadedCoverDataUrl = '';
+                previewBox.innerHTML = `<i data-lucide="image" class="w-5 h-5 text-slate/60"></i>`;
+                lucide.createIcons();
+                return;
+            }
+            uploadedCoverFile = file;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                uploadedCoverDataUrl = e.target.result;
+                previewBox.innerHTML = `<img src="${uploadedCoverDataUrl}" alt="Preview" class="w-full h-full object-cover">`;
+            };
+            reader.readAsDataURL(file);
+        }
 
         function loadCustomItems() {
             try {
@@ -883,12 +940,19 @@
             modal.classList.remove('flex');
             document.body.style.overflow = '';
             document.getElementById('uploadForm').reset();
+            uploadedCoverFile = null;
             uploadedCoverDataUrl = '';
+            uploadedPdfFile = null;
             uploadedPdfDataUrl = '';
             uploadedPdfName = '';
+            const btn = document.getElementById('publishSubmitBtn');
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = i18n[state.lang].publishBtn;
+            }
             document.getElementById('pdfFileName').textContent = state.lang === 'bn'
-                ? 'PDF আপলোড করলে নিচে লেখা না লিখলেও চলবে (সর্বোচ্চ 3MB)'
-                : 'Optional if you upload a PDF (max 3MB)';
+                ? 'PDF আপলোড করলে নিচে লেখা না লিখলেও চলবে (Cloudinary হলে বড় PDF ও চলবে)'
+                : 'Optional if you upload a PDF';
             document.getElementById('coverPreviewBox').innerHTML = `<i data-lucide="image" class="w-5 h-5 text-slate/60"></i>`;
             lucide.createIcons();
         }
@@ -900,35 +964,42 @@
             errEl.classList.add('hidden');
 
             if (!file) {
+                uploadedPdfFile = null;
                 uploadedPdfDataUrl = '';
                 uploadedPdfName = '';
                 nameEl.textContent = state.lang === 'bn'
-                    ? 'PDF আপলোড করলে নিচে লেখা না লিখলেও চলবে (সর্বোচ্চ 3MB)'
-                    : 'Optional if you upload a PDF (max 3MB)';
+                    ? 'PDF আপলোড করলে নিচে লেখা না লিখলেও চলবে (Cloudinary হলে বড় PDF ও চলবে)'
+                    : 'Optional if you upload a PDF';
                 return;
             }
 
-            if (file.size > 3 * 1024 * 1024) {
+            if (!isCloudinaryConfigured() && file.size > 3 * 1024 * 1024) {
                 errEl.textContent = state.lang === 'bn'
-                    ? 'PDF ফাইলের সাইজ ৩ এমবি-এর কম হতে হবে।'
-                    : 'PDF file size must be under 3MB.';
+                    ? 'লোকাল মোডে PDF ৩ এমবি-এর কম হতে হবে। বড় PDF আপলোড করতে অ্যাডমিন প্যানেলে Cloudinary যুক্ত করুন।'
+                    : 'Without Cloudinary, PDF must be under 3MB.';
                 errEl.classList.remove('hidden');
                 event.target.value = '';
+                uploadedPdfFile = null;
                 uploadedPdfDataUrl = '';
                 uploadedPdfName = '';
                 return;
             }
 
+            uploadedPdfFile = file;
             uploadedPdfName = file.name;
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                uploadedPdfDataUrl = e.target.result;
-                nameEl.textContent = `${state.lang === 'bn' ? 'নির্বাচিত ফাইল:' : 'Selected:'} ${file.name}`;
-            };
-            reader.readAsDataURL(file);
+            if (isCloudinaryConfigured()) {
+                nameEl.textContent = `${state.lang === 'bn' ? 'Cloudinary-তে আপলোডের জন্য প্রস্তুত:' : 'Ready for Cloudinary:'} ${file.name}`;
+            } else {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    uploadedPdfDataUrl = e.target.result;
+                    nameEl.textContent = `${state.lang === 'bn' ? 'নির্বাচিত ফাইল:' : 'Selected:'} ${file.name}`;
+                };
+                reader.readAsDataURL(file);
+            }
         }
 
-        function handleUploadSubmit(event) {
+        async function handleUploadSubmit(event) {
             event.preventDefault();
             const type = document.getElementById('upType').value;
             const age = document.getElementById('upAge').value;
@@ -936,10 +1007,11 @@
             const author = document.getElementById('upAuthor').value.trim();
             const rawContent = document.getElementById('upContent').value.trim();
             const errEl = document.getElementById('uploadError');
+            const submitBtn = document.getElementById('publishSubmitBtn');
 
             errEl.classList.add('hidden');
             if (!title || !author) return;
-            if (!uploadedPdfDataUrl && !rawContent) {
+            if (!uploadedPdfFile && !uploadedPdfDataUrl && !rawContent) {
                 errEl.textContent = state.lang === 'bn'
                     ? 'অনুগ্রহ করে গল্পের লেখা লিখুন অথবা একটি PDF ফাইল আপলোড করুন।'
                     : 'Please enter content text or upload a PDF file.';
@@ -947,10 +1019,33 @@
                 return;
             }
 
+            submitBtn.disabled = true;
+            submitBtn.textContent = state.lang === 'bn' ? 'আপলোড হচ্ছে...' : 'Uploading...';
+
+            let finalCoverUrl = uploadedCoverDataUrl;
+            let finalPdfUrl = uploadedPdfDataUrl;
+
+            try {
+                if (isCloudinaryConfigured()) {
+                    if (uploadedCoverFile) {
+                        finalCoverUrl = await uploadToCloudinary(uploadedCoverFile, 'image');
+                    }
+                    if (uploadedPdfFile) {
+                        finalPdfUrl = await uploadToCloudinary(uploadedPdfFile, 'raw');
+                    }
+                }
+            } catch (uploadErr) {
+                errEl.textContent = `${state.lang === 'bn' ? 'Cloudinary আপলোড ব্যর্থ:' : 'Cloudinary upload failed:'} ${uploadErr.message}`;
+                errEl.classList.remove('hidden');
+                submitBtn.disabled = false;
+                submitBtn.textContent = i18n[state.lang].publishBtn;
+                return;
+            }
+
             const paragraphs = rawContent ? rawContent.split(/\n+/).map(p => p.trim()).filter(Boolean) : [];
-            const coverSvg = uploadedCoverDataUrl
-                ? `<img src="${uploadedCoverDataUrl}" alt="${title}" class="w-full h-full object-cover">`
-                : `<svg viewBox="0 0 200 260" class="w-full h-full"><rect width="200" height="260" fill="#f3ede2"/><rect x="42" y="64" width="116" height="132" rx="10" fill="#0f2635"/><circle cx="100" cy="116" r="22" fill="#c5a059"/><rect x="70" y="152" width="60" height="6" rx="3" fill="#ffffff" opacity="0.8"/>${uploadedPdfDataUrl ? '<text x="100" y="218" text-anchor="middle" fill="#0f2635" font-size="14" font-weight="700" font-family="sans-serif">PDF</text>' : ''}</svg>`;
+            const coverSvg = finalCoverUrl
+                ? `<img src="${finalCoverUrl}" alt="${title}" class="w-full h-full object-cover">`
+                : `<svg viewBox="0 0 200 260" class="w-full h-full"><rect width="200" height="260" fill="#f3ede2"/><rect x="42" y="64" width="116" height="132" rx="10" fill="#0f2635"/><circle cx="100" cy="116" r="22" fill="#c5a059"/><rect x="70" y="152" width="60" height="6" rx="3" fill="#ffffff" opacity="0.8"/>${finalPdfUrl ? '<text x="100" y="218" text-anchor="middle" fill="#0f2635" font-size="14" font-weight="700" font-family="sans-serif">PDF</text>' : ''}</svg>`;
 
             const newItem = {
                 id: 'custom-' + Date.now(),
@@ -964,9 +1059,9 @@
                 coverSvg
             };
 
-            if (uploadedPdfDataUrl) {
+            if (finalPdfUrl) {
                 newItem.isPdf = true;
-                newItem.pdfDataUrl = uploadedPdfDataUrl;
+                newItem.pdfDataUrl = finalPdfUrl;
                 newItem.pdfName = uploadedPdfName || `${title}.pdf`;
             } else if (type === 'comic') {
                 newItem.panels = paragraphs.map((line, idx) => ({
@@ -991,9 +1086,11 @@
                 localStorage.setItem('gg_custom_items', JSON.stringify(existing));
             } catch (err) {
                 errEl.textContent = state.lang === 'bn'
-                    ? 'ব্রাউজার স্টোরেজ পূর্ণ! অনুগ্রহ করে ছোট কভার ছবি ব্যবহার করুন।'
-                    : 'Browser storage is full. Please try a smaller cover image.';
+                    ? 'ব্রাউজার স্টোরেজ পূর্ণ! অনুগ্রহ করে Cloudinary যুক্ত করুন।'
+                    : 'Browser storage is full. Please connect Cloudinary.';
                 errEl.classList.remove('hidden');
+                submitBtn.disabled = false;
+                submitBtn.textContent = i18n[state.lang].publishBtn;
                 return;
             }
 
@@ -1002,40 +1099,21 @@
             resetFilters();
         }
 
-        // --- 4b. Custom Logo Persistence (localStorage) ---
-        function loadSavedLogo() {
-            const savedLogo = localStorage.getItem('gg_custom_logo');
-            const defaultSvg = document.getElementById('defaultLogoSvg');
-            const customImg = document.getElementById('customLogoImg');
-            const resetBtn = document.getElementById('resetLogoBtn');
-
-            if (savedLogo) {
-                customImg.src = savedLogo;
-                customImg.classList.remove('hidden');
-                defaultSvg.classList.add('hidden');
-                resetBtn.classList.remove('hidden');
-            } else {
-                customImg.src = '';
-                customImg.classList.add('hidden');
-                defaultSvg.classList.remove('hidden');
-                resetBtn.classList.add('hidden');
-            }
-        }
-
-        function toggleLogoMenu(event) {
-            event.stopPropagation();
-            const menu = document.getElementById('logoMenu');
-            menu.classList.toggle('hidden');
-        }
-
-        function triggerLogoUpload() {
-            document.getElementById('logoMenu').classList.add('hidden');
-            document.getElementById('logoFileInput').click();
-        }
-
-        function handleLogoUpload(event) {
+        // --- 4b. Custom Logo Persistence (Cloudinary + localStorage) ---
+        async function handleLogoUpload(event) {
             const file = event.target.files[0];
             if (!file) return;
+
+            if (isCloudinaryConfigured()) {
+                try {
+                    const url = await uploadToCloudinary(file, 'image');
+                    localStorage.setItem('gg_custom_logo', url);
+                    loadSavedLogo();
+                    return;
+                } catch (err) {
+                    console.warn('Cloudinary logo upload failed, falling back to local:', err);
+                }
+            }
 
             if (file.size > 1024 * 1024) {
                 event.target.value = '';
@@ -1120,6 +1198,8 @@
                 modal.classList.add('flex');
                 document.body.style.overflow = 'hidden';
                 document.getElementById('pwdChangeMsg').classList.add('hidden');
+                document.getElementById('cldSaveMsg').classList.add('hidden');
+                loadCloudinarySettingsUI();
                 renderAdminList();
                 lucide.createIcons();
             } else {
@@ -1511,6 +1591,67 @@
                 if (e.key === 'ArrowLeft') prevComicPanel();
             }
         });
+
+        // --- 10. Logo Menu Helpers ---
+        function toggleLogoMenu(event) {
+            event.stopPropagation();
+            const menu = document.getElementById('logoMenu');
+            if (menu) menu.classList.toggle('hidden');
+        }
+
+        function triggerLogoUpload() {
+            const input = document.getElementById('logoFileInput');
+            if (input) input.click();
+            const menu = document.getElementById('logoMenu');
+            if (menu) menu.classList.add('hidden');
+        }
+
+        function loadSavedLogo() {
+            const savedLogo = localStorage.getItem('gg_custom_logo');
+            const defaultSvg = document.getElementById('defaultLogoSvg');
+            const customImg = document.getElementById('customLogoImg');
+            const resetBtn = document.getElementById('resetLogoBtn');
+            if (!defaultSvg || !customImg || !resetBtn) return;
+
+            if (savedLogo) {
+                customImg.src = savedLogo;
+                customImg.classList.remove('hidden');
+                defaultSvg.classList.add('hidden');
+                resetBtn.classList.remove('hidden');
+            } else {
+                customImg.src = '';
+                customImg.classList.add('hidden');
+                defaultSvg.classList.remove('hidden');
+                resetBtn.classList.add('hidden');
+            }
+        }
+
+        // Close logo popover when clicking outside
+        document.addEventListener('click', (e) => {
+            const menu = document.getElementById('logoMenu');
+            const btn = document.getElementById('logoSlotBtn');
+            if (menu && btn && !menu.contains(e.target) && !btn.contains(e.target)) {
+                menu.classList.add('hidden');
+            }
+        });
+
+        // --- 11. Initialize App on Load ---
+        function initApp() {
+            loadCustomItems();
+            loadSavedLogo();
+            applyLanguage();
+            updateSavedCounter();
+            renderGrid();
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
     </script>
 </body>
 </html>
