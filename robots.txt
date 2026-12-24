@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://kiccha.pages.dev/sitemap.xml
