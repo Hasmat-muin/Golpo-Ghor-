@@ -1,0 +1,2658 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>কিচ্ছা | Kiccha</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        navy: '#0f2635',
+                        gold: '#c5a059',
+                        slate: '#64748b',
+                        surface: '#f8fafc',
+                        borderline: '#e2e8f0'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Hind Siliguri', 'sans-serif'],
+                        serif: ['Noto Serif Bengali', 'Georgia', 'serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Firebase SDK for Real-time Cross-Device Cloud Sync -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'kiccha-app';
+        let db = null;
+        let auth = null;
+        let isCloudReady = false;
+
+        async function initCloudSync() {
+            try {
+                const defaultFirebaseConfig = {
+                    apiKey: "AIzaSyDmrXpq2mopy7feuoJpSdCSiAS-rUwXUBs",
+                    authDomain: "kiccha-a0e2d.firebaseapp.com",
+                    projectId: "kiccha-a0e2d",
+                    storageBucket: "kiccha-a0e2d.firebasestorage.app",
+                    messagingSenderId: "152840746169",
+                    appId: "1:152840746169:web:f247cafcb52bd0de831768"
+                };
+                const firebaseConfig = typeof __firebase_config !== 'undefined'
+                    ? JSON.parse(__firebase_config)
+                    : defaultFirebaseConfig;
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // RULE 3: Authenticate BEFORE any Firestore operations
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                if (!auth.currentUser) return;
+                isCloudReady = true;
+
+                // RULE 1: Strict public data path
+                const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'site_state', 'main');
+
+                // Listen for real-time updates from ANY device in the world
+                onSnapshot(stateDocRef, (snap) => {
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        if (Array.isArray(data.customItems)) {
+                            localStorage.setItem('gg_custom_items', JSON.stringify(data.customItems));
+                        }
+                        if (Array.isArray(data.deletedDefaults)) {
+                            localStorage.setItem('gg_deleted_defaults', JSON.stringify(data.deletedDefaults));
+                        }
+                        if (Array.isArray(data.videos)) {
+                            localStorage.setItem('gg_videos', JSON.stringify(data.videos));
+                        }
+                        if (typeof data.customLogo === 'string') {
+                            if (data.customLogo) localStorage.setItem('gg_custom_logo', data.customLogo);
+                            else localStorage.removeItem('gg_custom_logo');
+                        }
+                        if (typeof window.applyCloudSyncState === 'function') {
+                            window.applyCloudSyncState();
+                        }
+                    } else {
+                        // Seed initial cloud state from current local data once
+                        window.pushStateToCloud();
+                    }
+                }, (err) => {
+                    console.warn('Cloud sync listener error:', err);
+                });
+
+                updateCloudStatusUI(true);
+            } catch (err) {
+                console.warn('Cloud sync unavailable, using local mode:', err);
+                updateCloudStatusUI(false);
+            }
+        }
+
+        window.pushStateToCloud = async function() {
+            if (!isCloudReady || !db || !auth?.currentUser) return;
+            try {
+                const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'site_state', 'main');
+                const payload = {
+                    customItems: JSON.parse(localStorage.getItem('gg_custom_items') || '[]'),
+                    deletedDefaults: JSON.parse(localStorage.getItem('gg_deleted_defaults') || '[]'),
+                    videos: JSON.parse(localStorage.getItem('gg_videos') || '[]'),
+                    customLogo: localStorage.getItem('gg_custom_logo') || '',
+                    updatedAt: new Date().toISOString()
+                };
+                await setDoc(stateDocRef, payload);
+                updateCloudStatusUI(true);
+            } catch (err) {
+                console.warn('Failed to push update to cloud:', err);
+            }
+        };
+
+        function updateCloudStatusUI(connected) {
+            const badge = document.getElementById('liveCloudBadge');
+            if (!badge) return;
+            if (connected) {
+                badge.textContent = 'লাইভ সিঙ্ক চালু';
+                badge.className = 'text-[10px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+            } else {
+                badge.textContent = 'লোকাল মোড';
+                badge.className = 'text-[10px] font-medium px-2.5 py-0.5 rounded-full bg-surface text-slate border border-borderline';
+            }
+        }
+
+        initCloudSync();
+    </script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .cat-tab { position: relative; }
+        .cat-tab.active::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 2px;
+            background-color: #0f2635;
+            border-radius: 2px;
+        }
+        .book-card:hover .cover-wrap {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -10px rgba(15, 38, 53, 0.12);
+        }
+        .cover-wrap {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+    </style>
+</head>
+<body class="bg-white text-navy font-sans antialiased min-h-screen flex flex-col">
+    <!-- 1. Slim Sticky Header -->
+    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-borderline">
+        <div class="max-w-[1200px] mx-auto px-4 sm:px-6 min-h-[68px] md:h-[70px] py-2.5 md:py-0 flex flex-wrap md:flex-nowrap items-center justify-between gap-y-2.5 md:gap-y-0">
+            
+            <!-- LEFT ZONE (Brand): Logo + Wordmark -->
+            <div class="relative flex items-center gap-3 shrink-0 order-1">
+                <!--
+                  === PERMANENT LOGO DEPLOYMENT NOTE ===
+                  To hardcode a permanent logo (e.g., on Cloudflare Pages or GitHub),
+                  place your image file (like `logo.png` or `logo.svg`) in the same folder
+                  and replace the SVG inside #defaultLogoSvg below with:
+                  <img src="logo.png" alt="Kiccha Logo" class="w-full h-full object-contain">
+                -->
+                <button
+                    type="button"
+                    onclick="resetFilters()"
+                    class="flex items-center gap-3 text-left group"
+                    aria-label="কিচ্ছা হোম"
+                >
+                    <div
+                        id="logoSlot"
+                        class="w-12 h-12 sm:w-[52px] sm:h-[52px] rounded-xl border border-borderline bg-surface flex items-center justify-center overflow-hidden shrink-0"
+                    >
+                        <!-- Default Minimal Geometric Book/Spark SVG Logo -->
+                        <svg id="defaultLogoSvg" viewBox="0 0 36 36" class="w-8 h-8 text-navy" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <!-- Left open page -->
+                            <path d="M18 11.5C15.5 9.8 11.8 9.2 7.5 10.2V25C11.8 24 15.5 24.6 18 26.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <!-- Right open page -->
+                            <path d="M18 11.5C20.5 9.8 24.2 9.2 28.5 10.2V25C24.2 24 20.5 24.6 18 26.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <!-- Center spine -->
+                            <path d="M18 11.5V26.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                            <!-- Gold spark accent above book -->
+                            <path d="M18 4.5L18.9 6.6L21 7.5L18.9 8.4L18 10.5L17.1 8.4L15 7.5L17.1 6.6L18 4.5Z" fill="#c5a059"/>
+                        </svg>
+                        <!-- Uploaded Custom Logo Image (hidden until set) -->
+                        <img id="customLogoImg" src="" alt="কিচ্ছা লোগো" class="hidden w-full h-full object-contain p-0.5">
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <span class="text-xl sm:text-2xl font-semibold tracking-tight text-navy" id="brandWordmark">কিচ্ছা</span>
+                        <span class="w-1.5 h-1.5 rounded-full bg-gold"></span>
+                    </div>
+                </button>
+            </div>
+
+            <!-- CENTER ZONE (Search): Generous spacing on desktop, full-width Row 2 on mobile/tablet (<768px) -->
+            <div class="relative w-full md:flex-1 md:max-w-[440px] md:mx-8 order-3 md:order-2">
+                <i data-lucide="search" class="w-4 h-4 text-slate absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input
+                    id="searchInput"
+                    type="text"
+                    oninput="handleSearch(this.value)"
+                    placeholder="খুঁজুন..."
+                    class="w-full h-10 pl-10 pr-4 text-sm bg-surface border border-borderline rounded-full focus:outline-none focus:border-navy/40 transition-colors"
+                >
+            </div>
+
+            <!-- RIGHT ZONE (Actions): BN/EN Toggle & Saved Button (Public View Only) -->
+            <div class="flex items-center gap-2 sm:gap-3 shrink-0 order-2 md:order-3">
+                <!-- BN/EN Toggle -->
+                <button
+                    onclick="toggleLanguage()"
+                    id="langBtn"
+                    class="h-9 px-3.5 rounded-full border border-borderline text-xs font-medium text-navy hover:bg-surface transition-colors shrink-0"
+                    title="Switch Language"
+                >
+                    EN
+                </button>
+
+                <!-- Saved Toggle -->
+                <button
+                    onclick="toggleSavedView()"
+                    id="savedNavBtn"
+                    class="h-9 px-3.5 rounded-full border border-borderline text-xs font-medium text-navy hover:bg-surface transition-colors flex items-center gap-1.5 shrink-0"
+                >
+                    <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline" data-i18n="savedLabel">সংরক্ষিত</span>
+                    <span id="savedCount" class="text-slate font-normal">(0)</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 2. Minimal Filter Bar (Sticky inside header so it never scrolls away) -->
+        <div class="border-t border-borderline bg-white/95 backdrop-blur">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 overflow-x-auto no-scrollbar">
+                
+                <!-- Left: Category Text Tabs -->
+                <nav class="flex items-center gap-6 shrink-0" id="categoryTabs">
+                    <button onclick="setCategory('all')" data-cat="all" class="cat-tab active py-3 text-sm font-medium text-navy transition-colors" data-i18n="tabAll">সব</button>
+                    <button onclick="setCategory('comic')" data-cat="comic" class="cat-tab py-3 text-sm font-medium text-slate hover:text-navy transition-colors" data-i18n="tabComics">কমিক্স</button>
+                    <button onclick="setCategory('story')" data-cat="story" class="cat-tab py-3 text-sm font-medium text-slate hover:text-navy transition-colors" data-i18n="tabStories">গল্প</button>
+                    <button onclick="setCategory('book')" data-cat="book" class="cat-tab py-3 text-sm font-medium text-slate hover:text-navy transition-colors" data-i18n="tabBooks">বই</button>
+                    <button onclick="setCategory('video')" data-cat="video" class="cat-tab py-3 text-sm font-medium text-slate hover:text-navy transition-colors" data-i18n="tabVideos">ভিডিও</button>
+                </nav>
+
+                <!-- Right: Compact Age Group Select (switches to Video Categories on Video tab) -->
+                <div class="flex items-center gap-2 shrink-0 py-1.5">
+                    <label id="ageSelectLabel" for="ageSelect" class="text-xs text-slate hidden sm:inline" data-i18n="ageLabel">বয়স:</label>
+                    <select
+                        id="ageSelect"
+                        onchange="handleTopFilterChange(this.value)"
+                        class="h-8 px-2.5 text-xs font-medium text-navy bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40 cursor-pointer"
+                    >
+                        <option value="all" data-i18n="ageAll">সকল বয়স</option>
+                        <option value="kids" data-i18n="ageKids">ছোটদের (৬+)</option>
+                        <option value="teens" data-i18n="ageTeens">কিশোর (১২+)</option>
+                        <option value="adults" data-i18n="ageAdults">বড়দের (১৮+)</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 3. Clean Responsive Content Grid (Above the fold!) -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+        
+        <!-- Dynamic Hero Banner for Latest Releases (Comic, Story, Book) -->
+        <section id="heroBanner" class="mb-8 sm:mb-10 rounded-2xl border border-borderline bg-surface overflow-hidden">
+            <div class="grid grid-cols-12 items-center">
+                <!-- Left Content -->
+                <div class="col-span-7 p-4 sm:p-8 lg:p-10 flex flex-col justify-center">
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-2 sm:mb-3">
+                        <span class="px-2 sm:px-2.5 py-0.5 rounded-full bg-gold/15 text-gold text-[10px] sm:text-[11px] font-semibold tracking-wide" data-i18n="heroBadge">নতুন প্রকাশিত</span>
+                        <span id="heroTypeBadge" class="text-[11px] sm:text-xs font-medium text-slate"></span>
+                    </div>
+                    <h1 id="heroTitle" class="text-lg sm:text-3xl font-semibold text-navy leading-snug mb-1 sm:mb-2"></h1>
+                    <p id="heroAuthor" class="text-xs sm:text-sm text-slate mb-4 sm:mb-6"></p>
+                    <div class="flex items-center gap-3">
+                        <button
+                            id="heroReadBtn"
+                            type="button"
+                            class="h-8 sm:h-10 px-4 sm:px-6 rounded-full bg-navy text-white text-[11px] sm:text-sm font-medium hover:bg-navy/90 transition-colors flex items-center gap-1.5 sm:gap-2"
+                        >
+                            <i data-lucide="book-open" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+                            <span data-i18n="heroReadBtn">এখনই পড়ুন</span>
+                        </button>
+                    </div>
+                </div>
+                <!-- Right Cover Preview -->
+                <div class="col-span-5 h-full bg-white/60 border-l border-borderline flex items-center justify-center p-3 sm:p-6">
+                    <div id="heroCover" class="w-24 sm:w-36 aspect-[3/4] rounded-lg sm:rounded-xl overflow-hidden shadow-md border border-borderline bg-white transform rotate-2 hover:rotate-0 transition-transform duration-300 cursor-pointer">
+                        <!-- Dynamic SVG or Uploaded Cover -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Optional minimal header when viewing Saved Shelf -->
+        <div id="savedHeader" class="hidden mb-6 pb-4 border-b border-borderline flex items-center justify-between">
+            <h1 class="text-lg font-medium text-navy" data-i18n="savedHeading">সংরক্ষিত তালিকা</h1>
+            <button onclick="toggleSavedView()" class="text-xs text-slate hover:text-navy underline underline-offset-4" data-i18n="backToAll">সবগুলো দেখুন</button>
+        </div>
+
+        <!-- 4 cols desktop, 3 tablet, 2 mobile -->
+        <div id="contentGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-8 sm:gap-x-7 sm:gap-y-10">
+            <!-- Populated by JavaScript -->
+        </div>
+
+        <!-- Video Sections Grouped by Creator -->
+        <div id="videoSectionContainer" class="hidden space-y-12">
+            <!-- Populated by renderVideos() -->
+        </div>
+
+        <!-- Minimal Empty State -->
+        <div id="emptyState" class="hidden py-24 text-center">
+            <p class="text-base text-navy font-medium" data-i18n="emptyTitle">কোনো লেখা পাওয়া যায়নি</p>
+            <p class="text-sm text-slate mt-1" data-i18n="emptyDesc">অন্য কোনো ফিল্টার বা শব্দ দিয়ে চেষ্টা করুন।</p>
+            <button onclick="resetFilters()" class="mt-5 px-4 py-2 text-xs font-medium text-navy border border-borderline rounded-full hover:bg-surface transition-colors" data-i18n="resetBtn">ফিল্টার রিসেট করুন</button>
+        </div>
+    </main>
+
+    <!-- Ultra-Minimal Footer -->
+    <footer class="border-t border-borderline py-6 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-3">
+            <!-- Copyright & Attribution Note for YouTube Creators -->
+            <p class="text-[11px] text-slate/80 text-center bg-surface border border-borderline rounded-xl px-4 py-2.5 leading-relaxed">
+                <span class="font-medium text-navy">নোট:</span> আমরা কোনো ভিডিও ডাউনলোড করিনি বা নিজের নামে চালিয়ে দিইনি। ইউটিউবের অফিসিয়াল এম্বেড (Embed) ফিচারের মাধ্যমে আমরা শুধু আপনার ভিডিওর লিংক শেয়ার করে এই পেজে দেখাচ্ছি—অর্থাৎ এই পেজটি একপ্রকার ইউটিউব সেকশনের মতোই কাজ করে। এখানে যে ভিউ হবে, তা সরাসরি আপনার মূল ইউটিউব চ্যানেলেই ভিউ হিসেবে দেখাবে এবং বিজ্ঞাপনের (Ad) আয় ও সম্পূর্ণ ক্রেডিট আপনার চ্যানেলেই যোগ হবে। প্রতিটি ভিডিওর স্বত্বাধিকার সম্পূর্ণরূপে সংশ্লিষ্ট ক্রিয়েটরের। আমরা শুধু বিনামূল্যে আপনার চ্যানেলটি প্রচার করছি। তবুও কোনো ক্রিয়েটর তার ভিডিও সরাতে চাইলে আমাদের সাথে যোগাযোগ (<a href="tel:01922790663" class="font-semibold text-navy hover:text-gold transition-colors">01922790663</a>) করলে সাথে সাথে মুছে দেওয়া হবে।
+            </p>
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate">
+                <span id="footerBrand" onclick="handleSecretFooterClick()" class="cursor-default select-none">কিচ্ছা</span>
+                <span data-i18n="footerNote">সবার জন্য উন্মুক্ত ডিজিটাল পাঠাগার • © ২০২৬</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- 4. Distraction-Free Reader Modal -->
+    <div id="readerModal" class="fixed inset-0 z-50 hidden bg-white flex-col">
+        
+        <!-- Slim Reader Top Bar -->
+        <div class="h-14 px-4 sm:px-6 border-b border-borderline flex items-center justify-between gap-3 shrink-0 bg-white">
+            <div class="flex items-center gap-3 min-w-0">
+                <button onclick="closeReader()" class="p-1.5 -ml-1.5 rounded-full text-navy hover:bg-surface transition-colors shrink-0" aria-label="Close">
+                    <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                </button>
+                <div class="min-w-0">
+                    <h2 id="readerTitle" class="text-sm font-semibold text-navy truncate">Title</h2>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <!-- Text Size Controls (Stories & Books) -->
+                <div id="textSizeControls" class="flex items-center border border-borderline rounded-full overflow-hidden">
+                    <button onclick="adjustFontSize(-2)" class="px-2.5 py-1 text-xs font-medium text-navy hover:bg-surface transition-colors" title="Decrease font size">A-</button>
+                    <div class="w-px h-3.5 bg-borderline"></div>
+                    <button onclick="adjustFontSize(2)" class="px-2.5 py-1 text-xs font-medium text-navy hover:bg-surface transition-colors" title="Increase font size">A+</button>
+                </div>
+
+                <!-- Comic Prev/Next Controls -->
+                <div id="comicControls" class="hidden items-center gap-1 border border-borderline rounded-full px-1 py-0.5">
+                    <button onclick="prevComicPanel()" id="comicPrevBtn" class="p-1 rounded-full text-navy hover:bg-surface disabled:opacity-30 transition-colors" aria-label="Previous panel">
+                        <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                    </button>
+                    <span id="comicCounter" class="text-xs font-medium text-slate px-1.5">1/3</span>
+                    <button onclick="nextComicPanel()" id="comicNextBtn" class="p-1 rounded-full text-navy hover:bg-surface disabled:opacity-30 transition-colors" aria-label="Next panel">
+                        <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Reader Bookmark Toggle -->
+                <button onclick="toggleReaderBookmark()" id="readerBookmarkBtn" class="p-1.5 rounded-full text-navy hover:bg-surface transition-colors" aria-label="Bookmark">
+                    <i data-lucide="bookmark" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Centered Comfortable Reading Area -->
+        <div id="readerScrollArea" class="flex-1 overflow-y-auto px-5 sm:px-8 py-10 sm:py-14 bg-white">
+            <!-- Story / Book Text Column -->
+            <article id="textReaderColumn" class="max-w-[680px] mx-auto font-serif">
+                <header class="mb-10 pb-6 border-b border-borderline">
+                    <p id="readerMeta" class="text-xs uppercase tracking-wider text-gold font-sans font-medium mb-2"></p>
+                    <h1 id="readerArticleTitle" class="text-2xl sm:text-3xl font-semibold text-navy leading-tight"></h1>
+                    <p id="readerArticleAuthor" class="text-sm text-slate font-sans mt-2"></p>
+                </header>
+                <div id="readerArticleBody" class="space-y-6 text-navy/90 leading-[1.9] transition-all duration-150">
+                    <!-- Dynamic paragraphs -->
+                </div>
+            </article>
+
+            <!-- Comic Panel Column -->
+            <div id="comicReaderColumn" class="hidden max-w-[680px] mx-auto space-y-6">
+                <!-- Dynamic minimalist SVG comic panels -->
+            </div>
+
+            <!-- PDF Reader Column -->
+            <div id="pdfReaderColumn" class="hidden w-full max-w-4xl mx-auto h-full flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2 pb-2 border-b border-borderline text-xs text-slate">
+                    <span id="pdfReaderMeta" class="font-medium text-navy truncate">PDF Document</span>
+                    <a id="pdfDownloadLink" href="#" download="document.pdf" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-borderline text-navy hover:bg-surface transition-colors shrink-0">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span data-i18n="downloadPdf">ডাউনলোড</span>
+                    </a>
+                </div>
+                <div class="flex-1 min-h-[78vh] w-full rounded-xl overflow-hidden border border-borderline bg-white shadow-sm">
+                    <iframe id="pdfFrame" src="" class="block w-full h-full min-h-[78vh] border-0" title="PDF Reader"></iframe>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. Admin Password Lock Modal -->
+    <div id="adminLockModal" class="fixed inset-0 z-50 hidden bg-navy/40 backdrop-blur-xs items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-white rounded-2xl border border-borderline shadow-xl p-6">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h3 class="text-base font-semibold text-navy" data-i18n="lockTitle">অ্যাডমিন পাসওয়ার্ড</h3>
+                    <p class="text-xs text-slate mt-0.5" data-i18n="lockSubtitle">প্রবেশ করতে পাসওয়ার্ড দিন (ডিফল্ট: 1234)</p>
+                </div>
+                <button type="button" onclick="closeAdminLockModal()" class="p-1.5 rounded-full text-slate hover:text-navy hover:bg-surface transition-colors" aria-label="Close">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form onsubmit="verifyAdminPassword(event)" class="space-y-4">
+                <div>
+                    <input
+                        id="adminPwdInput"
+                        type="password"
+                        placeholder="পাসওয়ার্ড লিখুন"
+                        class="w-full h-10 px-4 text-sm bg-surface border border-borderline rounded-xl focus:outline-none focus:border-navy/40"
+                        required
+                    >
+                    <p id="adminPwdError" class="hidden text-xs text-red-600 mt-2"></p>
+                </div>
+                <div class="flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeAdminLockModal()" class="px-4 py-2 text-xs font-medium text-slate hover:text-navy rounded-full border border-borderline hover:bg-surface transition-colors" data-i18n="cancelBtn">বাতিল</button>
+                    <button type="submit" class="px-5 py-2 text-xs font-medium text-white bg-navy rounded-full hover:bg-navy/90 transition-colors" data-i18n="unlockBtn">প্রবেশ করুন</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. Admin Panel Modal -->
+    <div id="adminModal" class="fixed inset-0 z-50 hidden bg-navy/40 backdrop-blur-xs items-center justify-center p-4">
+        <div class="w-full max-w-2xl max-h-[90vh] bg-white rounded-2xl border border-borderline shadow-xl flex flex-col overflow-hidden">
+            <!-- Header -->
+            <div class="px-6 py-4 border-b border-borderline flex items-center justify-between gap-3 shrink-0">
+                <div>
+                    <h3 class="text-base font-semibold text-navy" data-i18n="adminTitle">অ্যাডমিন প্যানেল</h3>
+                    <div class="flex items-center gap-2 mt-0.5">
+                        <p class="text-xs text-slate" data-i18n="adminSubtitle">সকল গল্প, বই, কমিক্স ও ভিডিও পরিচালনা করুন</p>
+                        <span id="liveCloudBadge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface text-slate border border-borderline">সংযোগ হচ্ছে...</span>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="openUploadModal()" class="h-8 px-3.5 rounded-full bg-navy text-white text-xs font-medium hover:bg-navy/90 transition-colors flex items-center gap-1.5">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        <span data-i18n="addBtn">যোগ করুন</span>
+                    </button>
+                    <button type="button" onclick="closeAdminModal()" class="p-1.5 rounded-full text-slate hover:text-navy hover:bg-surface transition-colors" aria-label="Close">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Scrollable Body -->
+            <div class="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+                <!-- Stats Row -->
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="p-3.5 rounded-xl bg-surface border border-borderline">
+                        <p class="text-[11px] text-slate">মোট লেখা</p>
+                        <p id="adminTotalCount" class="text-xl font-semibold text-navy mt-0.5">0</p>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-surface border border-borderline">
+                        <p class="text-[11px] text-slate">আপলোডকৃত</p>
+                        <p id="adminCustomCount" class="text-xl font-semibold text-gold mt-0.5">0</p>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-surface border border-borderline">
+                        <p class="text-[11px] text-slate">ভিডিও</p>
+                        <p id="adminVideoCount" class="text-xl font-semibold text-navy mt-0.5">0</p>
+                    </div>
+                </div>
+
+                <!-- Brand Logo Management -->
+                <div class="p-4 rounded-xl bg-surface border border-borderline flex items-center justify-between gap-4">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-12 h-12 rounded-xl border border-borderline bg-white flex items-center justify-center overflow-hidden shrink-0">
+                            <img id="adminLogoPreview" src="" alt="Logo Preview" class="hidden w-full h-full object-contain p-0.5">
+                            <i id="adminLogoPlaceholder" data-lucide="image" class="w-5 h-5 text-slate/60"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs font-semibold text-navy" data-i18n="logoMenuTitle">ব্র্যান্ড লোগো</p>
+                            <p class="text-[11px] text-slate mt-0.5">আদর্শ মাপ: <span class="font-semibold text-navy">512×512 px (১:১)</span></p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <input id="logoFileInput" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" class="hidden" onchange="handleLogoUpload(event)">
+                        <button type="button" onclick="triggerLogoUpload()" class="h-8 px-3 rounded-lg bg-white border border-borderline text-xs font-medium text-navy hover:bg-navy hover:text-white transition-colors" data-i18n="uploadLogo">লোগো আপলোড</button>
+                        <button type="button" id="resetLogoBtn" onclick="resetLogoToDefault()" class="hidden h-8 px-3 rounded-lg border border-red-200 text-xs font-medium text-red-600 hover:bg-red-50 transition-colors" data-i18n="resetLogo">রিসেট</button>
+                    </div>
+                </div>
+
+                <!-- Library Items List (Edit / Delete) -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <p class="text-xs font-semibold text-navy">গল্প, বই ও কমিক্স তালিকা</p>
+                    </div>
+                    <div id="adminItemList" class="divide-y divide-borderline border border-borderline rounded-xl px-3 bg-white max-h-64 overflow-y-auto">
+                        <!-- Populated by renderAdminList() -->
+                    </div>
+                </div>
+
+                <!-- YouTube Video Section Management -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <p class="text-xs font-semibold text-navy" data-i18n="adminVideoTitle">ইউটিউব ভিডিও সেকশন</p>
+                        <button type="button" onclick="openVideoUploadModal()" class="h-7 px-3 rounded-full bg-gold/15 text-navy text-[11px] font-semibold hover:bg-gold/25 transition-colors flex items-center gap-1">
+                            <i data-lucide="plus" class="w-3 h-3"></i>
+                            <span>ভিডিও যোগ</span>
+                        </button>
+                    </div>
+                    <div id="adminVideoList" class="divide-y divide-borderline border border-borderline rounded-xl bg-white max-h-56 overflow-y-auto">
+                        <!-- Populated by renderAdminVideoList() -->
+                    </div>
+                </div>
+
+                <!-- Cloudinary Settings -->
+                <div class="pt-2 pb-4 border-b border-borderline">
+                    <div class="flex items-center justify-between mb-2">
+                        <p class="text-xs font-medium text-navy" data-i18n="cloudinaryTitle">Cloudinary স্টোরেজ সেটিংস</p>
+                        <span id="cloudinaryStatusBadge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface text-slate border border-borderline">Not Connected</span>
+                    </div>
+                    <form onsubmit="saveCloudinarySettings(event)" class="space-y-2.5">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input
+                                id="cldCloudName"
+                                type="text"
+                                placeholder="Cloud Name (যেমন: ic7r87sy)"
+                                class="h-9 px-3.5 text-xs bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40"
+                            >
+                            <input
+                                id="cldUploadPreset"
+                                type="text"
+                                placeholder="Unsigned Upload Preset"
+                                class="h-9 px-3.5 text-xs bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40"
+                            >
+                        </div>
+                        <div class="flex items-center justify-end">
+                            <button type="submit" class="h-8 px-4 rounded-lg bg-navy text-white text-xs font-medium hover:bg-navy/90 transition-colors" data-i18n="saveBtn">সংরক্ষণ</button>
+                        </div>
+                    </form>
+                    <p id="cldSaveMsg" class="hidden text-xs mt-1.5"></p>
+                </div>
+
+                <!-- Change Password Form -->
+                <div class="pt-1">
+                    <p class="text-xs font-medium text-navy mb-2" data-i18n="changePwdTitle">অ্যাডমিন পাসওয়ার্ড পরিবর্তন করুন</p>
+                    <form onsubmit="changeAdminPassword(event)" class="flex items-center gap-2">
+                        <input
+                            id="newAdminPwd"
+                            type="password"
+                            placeholder="নতুন পাসওয়ার্ড (কমপক্ষে ৪ অক্ষর)"
+                            class="flex-1 h-9 px-3.5 text-xs bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40"
+                        >
+                        <button type="submit" class="h-9 px-4 rounded-lg border border-borderline text-xs font-medium text-navy hover:bg-surface transition-colors shrink-0" data-i18n="savePwdBtn">সংরক্ষণ করুন</button>
+                    </form>
+                    <p id="pwdChangeMsg" class="hidden text-xs mt-1.5"></p>
+                </div>
+
+                <!-- Backup / Export & Import (Sync across PC & Mobile) -->
+                <div class="pt-4 border-t border-borderline">
+                    <p class="text-xs font-semibold text-navy mb-1">ব্যাকআপ ও সব ডিভাইসে সিঙ্ক (Export / Import)</p>
+                    <p class="text-[11px] text-slate mb-3">পিসিতে আপলোড করা সব গল্প, কমিক্স, ভিডিও ও লোগো এক ফাইলে ডাউনলোড করে মোবাইলে বা যেকোনো ডিভাইসে ইমপোর্ট করতে পারবেন।</p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="exportSiteData()" class="h-8 px-3.5 rounded-lg bg-navy text-white text-xs font-medium hover:bg-navy/90 transition-colors flex items-center gap-1.5">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            <span>ব্যাকআপ ডাউনলোড (JSON)</span>
+                        </button>
+                        <button type="button" onclick="copySiteDataForCode()" class="h-8 px-3.5 rounded-lg bg-surface border border-borderline text-xs font-medium text-navy hover:border-navy/40 transition-colors flex items-center gap-1.5">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            <span>কোডের জন্য কপি</span>
+                        </button>
+                        <label class="h-8 px-3.5 rounded-lg border border-gold/50 bg-gold/10 text-xs font-medium text-navy hover:bg-gold/20 transition-colors flex items-center gap-1.5 cursor-pointer">
+                            <i data-lucide="upload" class="w-3.5 h-3.5 text-gold"></i>
+                            <span>ইমপোর্ট করুন</span>
+                            <input type="file" accept=".json,application/json" class="hidden" onchange="importSiteData(event)">
+                        </label>
+                    </div>
+                    <p id="syncStatusMsg" class="hidden text-xs mt-2"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 7. Upload / Edit Story, Book, Comic & PDF Modal -->
+    <div id="uploadModal" class="fixed inset-0 z-50 hidden bg-navy/40 backdrop-blur-xs items-center justify-center p-4">
+        <div class="w-full max-w-lg max-h-[90vh] bg-white rounded-2xl border border-borderline shadow-xl flex flex-col overflow-hidden">
+            <div class="px-6 py-4 border-b border-borderline flex items-center justify-between shrink-0">
+                <h3 id="uploadModalTitle" class="text-base font-semibold text-navy" data-i18n="uploadModalTitle">নতুন গল্প, বই বা কমিক্স যোগ করুন</h3>
+                <button type="button" onclick="closeUploadModal()" class="p-1.5 rounded-full text-slate hover:text-navy hover:bg-surface transition-colors" aria-label="Close">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="uploadForm" onsubmit="handleUploadSubmit(event)" class="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+                <p id="uploadError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-navy mb-1.5" data-i18n="labelType">ধরন</label>
+                        <select id="upType" class="w-full h-9 px-3 text-xs bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40">
+                            <option value="story" data-i18n="tabStories">গল্প</option>
+                            <option value="book" data-i18n="tabBooks">বই</option>
+                            <option value="comic" data-i18n="tabComics">কমিক্স</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-navy mb-1.5" data-i18n="labelAge">বয়স</label>
+                        <select id="upAge" class="w-full h-9 px-3 text-xs bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40">
+                            <option value="kids" data-i18n="ageKids">ছোটদের (৬+)</option>
+                            <option value="teens" data-i18n="ageTeens">কিশোর (১২+)</option>
+                            <option value="adults" data-i18n="ageAdults">বড়দের (১৮+)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-navy mb-1.5" data-i18n="labelTitle">শিরোনাম *</label>
+                    <input id="upTitle" type="text" required class="w-full h-9 px-3.5 text-sm bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-navy mb-1.5" data-i18n="labelAuthor">লেখকের নাম *</label>
+                    <input id="upAuthor" type="text" required class="w-full h-9 px-3.5 text-sm bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40">
+                </div>
+
+                <!-- Cover Picture Upload -->
+                <div>
+                    <label class="block text-xs font-medium text-navy mb-1.5" data-i18n="labelCover">কভার ছবি (ঐচ্ছিক)</label>
+                    <div class="flex items-center gap-4">
+                        <div id="coverPreviewBox" class="w-16 h-20 rounded-lg border border-dashed border-borderline bg-surface flex items-center justify-center overflow-hidden shrink-0">
+                            <i data-lucide="image" class="w-5 h-5 text-slate/60"></i>
+                        </div>
+                        <div class="flex-1">
+                            <input id="upCoverInput" type="file" accept="image/png,image/jpeg,image/webp" onchange="previewCoverImage(event)" class="block w-full text-xs text-slate file:mr-3 file:py-2 file:px-3.5 file:rounded-full file:border file:border-borderline file:text-xs file:font-medium file:bg-white file:text-navy hover:file:bg-surface cursor-pointer">
+                            <p class="text-[11px] text-slate mt-1.5">আদর্শ মাপ: <span class="font-semibold text-navy">600×800 px</span> বা <span class="font-semibold text-navy">900×1200 px (৩:৪)</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Optional PDF Upload -->
+                <div>
+                    <label class="block text-xs font-medium text-navy mb-1.5" data-i18n="labelPdf">পিডিএফ ফাইল আপলোড (ঐচ্ছিক)</label>
+                    <div class="p-3 rounded-xl border border-dashed border-borderline bg-surface">
+                        <input id="upPdfInput" type="file" accept="application/pdf" onchange="handlePdfFileSelect(event)" class="block w-full text-xs text-slate file:mr-3 file:py-2 file:px-3.5 file:rounded-full file:border file:border-borderline file:text-xs file:font-medium file:bg-white file:text-navy hover:file:bg-surface cursor-pointer">
+                        <p id="pdfFileName" class="text-[11px] text-slate/80 mt-1.5">PDF আপলোড করলে নিচে লেখা না লিখলেও চলবে (Cloudinary হলে বড় PDF ও চলবে)</p>
+                    </div>
+                </div>
+
+                <!-- Content Textarea + Inline Image Button -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-medium text-navy" data-i18n="labelContent">গল্প / বইয়ের লেখা *</label>
+                        <button type="button" id="inlineImgBtn" onclick="triggerInlineImageUpload()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-borderline bg-surface text-[11px] font-medium text-navy hover:border-navy/40 transition-colors">
+                            <i data-lucide="image-plus" class="w-3.5 h-3.5 text-gold"></i>
+                            <span>ছবি যোগ করুন</span>
+                        </button>
+                        <input id="upInlineImgInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="handleInlineImageInsert(event)">
+                    </div>
+                    <textarea id="upContent" rows="5" placeholder="এখানে আপনার গল্প বা বইয়ের প্যারাগ্রাফগুলো লিখুন... (PDF আপলোড করলে এটি ঐচ্ছিক)" class="w-full p-3.5 text-sm bg-surface border border-borderline rounded-xl focus:outline-none focus:border-navy/40 leading-relaxed"></textarea>
+                    <p id="inlineImgStatus" class="text-[11px] text-slate mt-1"></p>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeUploadModal()" class="px-4 py-2 text-xs font-medium text-slate hover:text-navy rounded-full border border-borderline hover:bg-surface transition-colors" data-i18n="cancelBtn">বাতিল</button>
+                    <button type="submit" id="publishSubmitBtn" class="px-5 py-2 text-xs font-medium text-white bg-navy rounded-full hover:bg-navy/90 transition-colors disabled:opacity-60" data-i18n="publishBtn">প্রকাশ করুন</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 8. Add YouTube Video Modal -->
+    <div id="videoUploadModal" class="fixed inset-0 z-50 hidden bg-navy/40 backdrop-blur-xs items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white rounded-2xl border border-borderline shadow-xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-borderline flex items-center justify-between">
+                <h3 class="text-base font-semibold text-navy">নতুন ইউটিউব ভিডিও যোগ করুন</h3>
+                <button type="button" onclick="closeVideoUploadModal()" class="p-1.5 rounded-full text-slate hover:text-navy hover:bg-surface transition-colors" aria-label="Close">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="videoUploadForm" onsubmit="handleVideoSubmit(event)" class="px-6 py-5 space-y-4">
+                <p id="videoUploadError" class="hidden text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
+
+                <div>
+                    <label class="block text-xs font-medium text-navy mb-1.5">ক্রিয়েটরের নাম (চ্যানেল নাম) *</label>
+                    <input id="vidCreator" type="text" required placeholder="যেমন: কিচ্ছা স্টুডিও / মাঈন" class="w-full h-9 px-3.5 text-sm bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-navy mb-1.5">ভিডিওর ক্যাটাগরি *</label>
+                    <select id="vidCategory" class="w-full h-9 px-3 text-xs bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40">
+                        <option value="ইতিহাস">ইতিহাস</option>
+                        <option value="ইসলামিক">ইসলামিক</option>
+                        <option value="গল্প ও কার্টুন">গল্প ও কার্টুন</option>
+                        <option value="শিক্ষামূলক">শিক্ষামূলক</option>
+                        <option value="অন্যান্য">অন্যান্য</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-navy mb-1.5">ভিডিওর শিরোনাম *</label>
+                    <input id="vidTitle" type="text" required placeholder="ভিডিওর নাম লিখুন" class="w-full h-9 px-3.5 text-sm bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-navy mb-1.5">ইউটিউব ভিডিও লিংক (URL) *</label>
+                    <input id="vidUrl" type="url" required placeholder="https://www.youtube.com/watch?v=..." class="w-full h-9 px-3.5 text-sm bg-surface border border-borderline rounded-lg focus:outline-none focus:border-navy/40">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-navy mb-1.5">কাস্টম থাম্বনেইল ছবি (ঐচ্ছিক)</label>
+                    <div class="flex items-center gap-3">
+                        <div id="vidThumbPreview" class="w-24 h-14 rounded-lg border border-dashed border-borderline bg-surface flex items-center justify-center overflow-hidden shrink-0">
+                            <i data-lucide="image" class="w-4 h-4 text-slate/60"></i>
+                        </div>
+                        <div class="flex-1">
+                            <input id="vidThumbInput" type="file" accept="image/png,image/jpeg,image/webp" onchange="previewVideoThumb(event)" class="block w-full text-xs text-slate file:mr-2.5 file:py-1.5 file:px-3 file:rounded-full file:border file:border-borderline file:text-xs file:font-medium file:bg-white file:text-navy hover:file:bg-surface cursor-pointer">
+                            <p class="text-[10px] text-slate/80 mt-1">আদর্শ মাপ: <span class="font-semibold text-navy">1280×720 px (১৬:৯)</span>। না দিলে ইউটিউবের ডিফল্ট থাম্বনেইল দেখাবে।</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeVideoUploadModal()" class="px-4 py-2 text-xs font-medium text-slate hover:text-navy rounded-full border border-borderline hover:bg-surface transition-colors">বাতিল</button>
+                    <button type="submit" id="vidSubmitBtn" class="px-5 py-2 text-xs font-medium text-white bg-navy rounded-full hover:bg-navy/90 transition-colors disabled:opacity-60">ভিডিও প্রকাশ করুন</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 9. YouTube Video Player Modal -->
+    <div id="videoPlayerModal" class="fixed inset-0 z-50 hidden bg-navy/85 backdrop-blur-xs items-center justify-center p-3 sm:p-6">
+        <div class="w-full max-w-4xl bg-white rounded-2xl overflow-hidden shadow-2xl">
+            <div class="px-4 py-3 border-b border-borderline flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <h3 id="playerVideoTitle" class="text-sm sm:text-base font-semibold text-navy truncate">Video Title</h3>
+                    <p id="playerVideoCreator" class="text-xs text-gold font-medium truncate">Creator</p>
+                </div>
+                <button type="button" onclick="closeVideoPlayer()" class="p-1.5 rounded-full text-slate hover:text-navy hover:bg-surface transition-colors shrink-0" aria-label="Close">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="youtubePlayerContainer" class="relative w-full bg-black" style="padding-bottom: 56.25%; height: 0; overflow: hidden;">
+                <!-- Fresh iframe injected dynamically on open -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 10. Floating Notice Modal for Video Section (Clicks anywhere to close) -->
+    <div
+        id="videoNoticeModal"
+        onclick="closeVideoNoticeModal()"
+        class="fixed inset-0 z-50 hidden bg-navy/50 backdrop-blur-xs items-center justify-center p-4 cursor-pointer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="videoNoticeTitle"
+    >
+        <div class="w-full max-w-md bg-white rounded-2xl border border-borderline shadow-2xl p-6 text-center space-y-4">
+            <div class="w-12 h-12 mx-auto rounded-full bg-gold/15 flex items-center justify-center text-gold">
+                <i data-lucide="info" class="w-6 h-6"></i>
+            </div>
+            <div class="space-y-2">
+                <h3 id="videoNoticeTitle" class="text-base font-semibold text-navy">ইউটিউব ক্রিয়েটরদের জন্য জরুরি নোট</h3>
+                <p class="text-xs sm:text-sm text-slate leading-relaxed">
+                    আমরা কোনো ভিডিও ডাউনলোড করিনি বা নিজের নামে চালিয়ে দিইনি। ইউটিউবের অফিসিয়াল এম্বেড (Embed) ফিচারের মাধ্যমে শুধু ভিডিওর লিংক শেয়ার করে এই পেজে দেখাচ্ছি—অর্থাৎ এই পেজটি একপ্রকার ইউটিউব সেকশনের মতোই কাজ করে। এখানে যে ভিউ হবে, তা সরাসরি মূল ইউটিউব চ্যানেলেই জমা হবে এবং বিজ্ঞাপনের (Ad) আয় ও সম্পূর্ণ ক্রেডিট সংশ্লিষ্ট ক্রিয়েটরের। কোনো ভিডিও সরাতে চাইলে যোগাযোগ করুন:
+                    <a href="tel:01922790663" onclick="event.stopPropagation()" class="font-semibold text-navy hover:text-gold transition-colors">01922790663</a>
+                </p>
+            </div>
+            <div class="pt-1">
+                <button
+                    type="button"
+                    onclick="closeVideoNoticeModal()"
+                    class="px-6 py-2 rounded-full bg-navy text-white text-xs font-medium hover:bg-navy/90 transition-colors"
+                >
+                    ঠিক আছে, বন্ধ করুন
+                </button>
+            </div>
+            <p class="text-[10px] text-slate/70">পেজের যেকোনো জায়গায় ক্লিক করলেই এই মেসেজটি বন্ধ হয়ে যাবে</p>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. Bilingual UI Dictionary ---
+        const i18n = {
+            bn: {
+                brand: 'কিচ্ছা',
+                heroBadge: 'নতুন প্রকাশিত',
+                heroReadBtn: 'এখনই পড়ুন',
+                addBtn: 'যোগ করুন',
+                adminBtn: 'অ্যাডমিন',
+                adminTitle: 'অ্যাডমিন প্যানেল',
+                adminSubtitle: 'সকল গল্প, বই ও কমিক্স পরিচালনা করুন',
+                lockTitle: 'অ্যাডমিন পাসওয়ার্ড',
+                lockSubtitle: 'প্রবেশ করতে পাসওয়ার্ড দিন',
+                unlockBtn: 'প্রবেশ করুন',
+                changePwdTitle: 'অ্যাডমিন পাসওয়ার্ড পরিবর্তন করুন',
+                savePwdBtn: 'সংরক্ষণ করুন',
+                cloudinaryTitle: 'Cloudinary স্টোরেজ সেটিংস',
+                saveBtn: 'সংরক্ষণ',
+                uploadModalTitle: 'নতুন গল্প, বই বা কমিক্স যোগ করুন',
+                labelType: 'ধরন',
+                labelAge: 'বয়স',
+                labelTitle: 'শিরোনাম *',
+                labelAuthor: 'লেখকের নাম *',
+                labelCover: 'কভার ছবি (ঐচ্ছিক)',
+                labelPdf: 'পিডিএফ ফাইল আপলোড (ঐচ্ছিক)',
+                downloadPdf: 'ডাউনলোড',
+                labelContent: 'গল্প / বইয়ের লেখা *',
+                cancelBtn: 'বাতিল',
+                publishBtn: 'প্রকাশ করুন',
+                logoMenuTitle: 'ব্র্যান্ড লোগো',
+                uploadLogo: 'লোগো আপলোড করুন',
+                resetLogo: 'ডিফল্ট লোগো',
+                searchPlaceholder: 'খুঁজুন...',
+                savedLabel: 'সংরক্ষিত',
+                savedHeading: 'সংরক্ষিত তালিকা',
+                backToAll: 'সবগুলো দেখুন',
+                tabAll: 'সব',
+                tabComics: 'কমিক্স',
+                tabStories: 'গল্প',
+                tabBooks: 'বই',
+                tabVideos: 'ভিডিও',
+                adminVideoTitle: 'ইউটিউব ভিডিও সেকশন',
+                ageLabel: 'বয়স:',
+                ageAll: 'সকল বয়স',
+                ageKids: 'ছোটদের (৬+)',
+                ageTeens: 'কিশোর (১২+)',
+                ageAdults: 'বড়দের (১৮+)',
+                emptyTitle: 'কোনো লেখা পাওয়া যায়নি',
+                emptyDesc: 'অন্য কোনো ফিল্টার বা শব্দ দিয়ে চেষ্টা করুন।',
+                resetBtn: 'ফিল্টার রিসেট করুন',
+                footerNote: 'সবার জন্য উন্মুক্ত ডিজিটাল পাঠাগার • © ২০২৬'
+            },
+            en: {
+                brand: 'Kiccha',
+                heroBadge: 'Just Published',
+                heroReadBtn: 'Read Now',
+                addBtn: 'Add',
+                adminBtn: 'Admin',
+                adminTitle: 'Admin Panel',
+                adminSubtitle: 'Manage all stories, books & comics',
+                lockTitle: 'Admin Password',
+                lockSubtitle: 'Enter password to continue',
+                unlockBtn: 'Unlock',
+                changePwdTitle: 'Change Admin Password',
+                savePwdBtn: 'Save',
+                cloudinaryTitle: 'Cloudinary Storage Settings',
+                saveBtn: 'Save',
+                uploadModalTitle: 'Add New Story, Book or Comic',
+                labelType: 'Type',
+                labelAge: 'Age Group',
+                labelTitle: 'Title *',
+                labelAuthor: 'Author Name *',
+                labelCover: 'Cover Image (Optional)',
+                labelPdf: 'Upload PDF File (Optional)',
+                downloadPdf: 'Download',
+                labelContent: 'Story / Book Content *',
+                cancelBtn: 'Cancel',
+                publishBtn: 'Publish',
+                logoMenuTitle: 'Brand Logo',
+                uploadLogo: 'Upload logo',
+                resetLogo: 'Reset to default',
+                searchPlaceholder: 'Search...',
+                savedLabel: 'Saved',
+                savedHeading: 'Saved Shelf',
+                backToAll: 'View all',
+                tabAll: 'All',
+                tabComics: 'Comics',
+                tabStories: 'Stories',
+                tabBooks: 'Books',
+                tabVideos: 'Videos',
+                adminVideoTitle: 'YouTube Video Sections',
+                ageLabel: 'Age:',
+                ageAll: 'All Ages',
+                ageKids: 'Kids (6+)',
+                ageTeens: 'Teens (12+)',
+                ageAdults: 'Adults (18+)',
+                emptyTitle: 'No titles found',
+                emptyDesc: 'Try adjusting your search or filter.',
+                resetBtn: 'Reset filters',
+                footerNote: 'Open digital library for everyone • © 2026'
+            }
+        };
+
+        // --- 2. 8 Curated Library Items (Minimal Pastel Flat SVG Covers + Real Readable Content) ---
+        const libraryItems = [
+            {
+                id: 'comic-1',
+                type: 'comic',
+                age: 'kids',
+                titleBn: 'পিন্টু ও রোবো-৭',
+                titleEn: 'Pintu & Robo-7',
+                authorBn: 'রাফি ইসলাম',
+                authorEn: 'Rafi Islam',
+                coverBg: '#f3ede2',
+                coverSvg: `
+                    <svg viewBox="0 0 200 260" class="w-full h-full">
+                        <rect width="200" height="260" fill="#f3ede2"/>
+                        <circle cx="100" cy="120" r="56" fill="#e6dcc8"/>
+                        <rect x="66" y="96" width="68" height="54" rx="14" fill="#0f2635"/>
+                        <rect x="78" y="110" width="44" height="24" rx="6" fill="#ffffff"/>
+                        <circle cx="91" cy="122" r="4" fill="#c5a059"/>
+                        <circle cx="109" cy="122" r="4" fill="#c5a059"/>
+                        <line x1="100" y1="96" x2="100" y2="76" stroke="#0f2635" stroke-width="4" stroke-linecap="round"/>
+                        <circle cx="100" cy="72" r="5.5" fill="#c5a059"/>
+                    </svg>`,
+                panels: [
+                    {
+                        captionBn: '১. ছাদে এক অদ্ভুত অতিথি',
+                        captionEn: '1. A Strange Guest on the Roof',
+                        speakerBn: 'পিন্টু',
+                        speakerEn: 'Pintu',
+                        lineBn: 'আরে! এটা কী? আমার ছাদে একটা ছোট্ট রোবট নেমে এসেছে!',
+                        lineEn: 'Wait—what is this? A tiny robot just landed on my roof!',
+                        bg: '#f3ede2',
+                        svg: `<svg viewBox="0 0 400 220" class="w-full h-full"><rect width="400" height="220" fill="#f3ede2"/><circle cx="315" cy="58" r="28" fill="#e6dcc8"/><rect x="160" y="84" width="80" height="64" rx="16" fill="#0f2635"/><rect x="174" y="101" width="52" height="28" rx="7" fill="#ffffff"/><circle cx="189" cy="115" r="5" fill="#c5a059"/><circle cx="211" cy="115" r="5" fill="#c5a059"/><line x1="200" y1="84" x2="200" y2="60" stroke="#0f2635" stroke-width="5" stroke-linecap="round"/><circle cx="200" cy="56" r="7" fill="#c5a059"/><ellipse cx="200" cy="176" rx="52" ry="7" fill="#0f2635" opacity="0.08"/></svg>`
+                    },
+                    {
+                        captionBn: '২. রোবো-৭ এর বন্ধুত্ব',
+                        captionEn: '2. Hello from Robo-7',
+                        speakerBn: 'রোবো-৭',
+                        speakerEn: 'Robo-7',
+                        lineBn: 'নমস্কার বন্ধু! আমার ব্যাটারি একটু চার্জ হলে তোমাকে মেঘের দেশে নিয়ে যাব।',
+                        lineEn: 'Hello friend! Once I recharge a little, I will fly you above the clouds.',
+                        bg: '#edf2f7',
+                        svg: `<svg viewBox="0 0 400 220" class="w-full h-full"><rect width="400" height="220" fill="#edf2f7"/><path d="M0 165 Q 100 135, 200 158 T 400 148 L 400 220 L 0 220 Z" fill="#ffffff"/><rect x="155" y="65" width="90" height="72" rx="18" fill="#0f2635"/><rect x="171" y="84" width="58" height="30" rx="8" fill="#f8fafc"/><path d="M184 99 Q 192 91, 200 99" stroke="#c5a059" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M204 99 Q 212 91, 220 99" stroke="#c5a059" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`
+                    },
+                    {
+                        captionBn: '৩. আকাশে উড়াল',
+                        captionEn: '3. Into the Night Sky',
+                        speakerBn: 'পিন্টু ও রোবো-৭',
+                        speakerEn: 'Pintu & Robo-7',
+                        lineBn: 'চলো! আজ আমরা তারার রাজ্যে ঘুরে আসি।',
+                        lineEn: 'Let us go! Today we visit the kingdom of stars.',
+                        bg: '#0f2635',
+                        svg: `<svg viewBox="0 0 400 220" class="w-full h-full"><rect width="400" height="220" fill="#0f2635"/><circle cx="80" cy="48" r="2.5" fill="#f8fafc"/><circle cx="320" cy="60" r="3" fill="#c5a059"/><circle cx="290" cy="155" r="2" fill="#f8fafc"/><circle cx="200" cy="108" r="34" fill="#f8fafc"/><rect x="180" y="95" width="40" height="24" rx="6" fill="#0f2635"/><circle cx="192" cy="107" r="3.5" fill="#c5a059"/><circle cx="208" cy="107" r="3.5" fill="#c5a059"/></svg>`
+                    }
+                ]
+            },
+            {
+                id: 'story-1',
+                type: 'story',
+                age: 'kids',
+                titleBn: 'জোনাকিদের রাজ্যে একদিন',
+                titleEn: 'A Day in Firefly Kingdom',
+                authorBn: 'তানভীর আহমেদ',
+                authorEn: 'Tanvir Ahmed',
+                coverBg: '#eef2f5',
+                coverSvg: `
+                    <svg viewBox="0 0 200 260" class="w-full h-full">
+                        <rect width="200" height="260" fill="#0f2635"/>
+                        <circle cx="100" cy="105" r="38" fill="#c5a059"/>
+                        <circle cx="114" cy="95" r="34" fill="#0f2635"/>
+                        <circle cx="52" cy="62" r="2.5" fill="#f8fafc"/>
+                        <circle cx="148" cy="138" r="3" fill="#e2c992"/>
+                        <circle cx="64" cy="152" r="2" fill="#f8fafc"/>
+                        <path d="M0 198 Q 60 175, 110 194 T 200 186 L 200 260 L 0 260 Z" fill="#1b3a4f"/>
+                    </svg>`,
+                contentBn: [
+                    'বর্ষার ঠিক পরের এক স্নিগ্ধ সন্ধ্যায় ছোট্ট আরিয়ান তার দাদুবাড়ির পেছনের বনে হাঁটতে বেরোল। চারিদিকে ঝিঁঝিঁ পোকার ডাক আর ভেজা মাটির মিষ্টি গন্ধ। হঠাৎ সে দেখল, পুরনো বটগাছের নিচে সোনালী আলোর ছোট ছোট বিন্দু যেন নীরবে নাচছে।',
+                    'কাছে যেতেই আরিয়ান অবাক হয়ে গেল। শত শত জোনাকি মিলে শূন্যে একটা আলোর তোরণ তৈরি করেছে। সবচেয়ে উজ্জ্বল জোনাকিটা এগিয়ে এসে বলল, "স্বাগতম আরিয়ান! আজ আমাদের গল্প বলার রাত। তুমি কি শুনবে?"',
+                    'সারা রাত জোনাকিরা তাকে আকাশের তারা, মেঘের দেশ আর হারানো নদীর গল্প শোনাল। ভোর হওয়ার আগে তারা আরিয়ানের পকেটে একটা ছোট্ট সোনালী আলো দিয়ে বলল—যখনই মন খারাপ হবে, এই আলোটার কথা মনে করো।'
+                ],
+                contentEn: [
+                    'On a quiet evening right after the monsoon, little Aryan walked into the woods behind his grandfather’s house. The air smelled of rain and wet earth. Suddenly, beneath an old banyan tree, he noticed tiny specks of golden light dancing silently.',
+                    'As he stepped closer, Aryan gasped. Hundreds of fireflies had woven an archway of light in the air. The brightest one drifted forward and whispered, "Welcome, Aryan! Tonight is our storytelling night. Would you like to listen?"',
+                    'All night the fireflies told him tales of wandering stars, cloud kingdoms, and forgotten rivers. Before dawn, they tucked a tiny golden spark into his pocket and said, "Whenever you feel sad, remember this little light."'
+                ]
+            },
+            {
+                id: 'comic-2',
+                type: 'comic',
+                age: 'kids',
+                titleBn: 'লালু বিড়াল ও পুঁটি মাছ',
+                titleEn: 'Lalu Cat & The Little Fish',
+                authorBn: 'অনন্যা দাস',
+                authorEn: 'Ananya Das',
+                coverBg: '#f4f1ea',
+                coverSvg: `
+                    <svg viewBox="0 0 200 260" class="w-full h-full">
+                        <rect width="200" height="260" fill="#e8eef2"/>
+                        <circle cx="100" cy="130" r="44" fill="#c5a059"/>
+                        <path d="M64 108 L 70 74 L 92 94 Z" fill="#c5a059"/>
+                        <path d="M136 108 L 130 74 L 108 94 Z" fill="#c5a059"/>
+                        <circle cx="85" cy="128" r="4.5" fill="#0f2635"/>
+                        <circle cx="115" cy="128" r="4.5" fill="#0f2635"/>
+                        <path d="M95 140 Q 100 145, 105 140" stroke="#0f2635" stroke-width="3" fill="none" stroke-linecap="round"/>
+                    </svg>`,
+                panels: [
+                    {
+                        captionBn: '১. পুকুরপাড়ে লালু',
+                        captionEn: '1. Lalu by the Pond',
+                        speakerBn: 'লালু বিড়াল',
+                        speakerEn: 'Lalu Cat',
+                        lineBn: 'হুমম... আজ দুপুরে কি একটা রুপোলি মাছ পাওয়া যাবে?',
+                        lineEn: 'Hmm... will I find a shiny silver fish for lunch today?',
+                        bg: '#edf2f7',
+                        svg: `<svg viewBox="0 0 400 220" class="w-full h-full"><rect width="400" height="220" fill="#edf2f7"/><path d="M0 155 Q 100 135, 200 155 T 400 148 L 400 220 L 0 220 Z" fill="#cbd5e1" opacity="0.5"/><circle cx="155" cy="112" r="38" fill="#c5a059"/><path d="M124 90 L 128 60 L 146 79 Z" fill="#c5a059"/><path d="M186 90 L 182 60 L 164 79 Z" fill="#c5a059"/><circle cx="143" cy="109" r="4" fill="#0f2635"/><circle cx="167" cy="109" r="4" fill="#0f2635"/><ellipse cx="290" cy="170" rx="18" ry="8" fill="#0f2635"/><path d="M306 170 L 322 161 L 322 179 Z" fill="#0f2635"/></svg>`
+                    },
+                    {
+                        captionBn: '২. বুদ্ধিমান মাছ',
+                        captionEn: '2. The Clever Fish',
+                        speakerBn: 'পুঁটি মাছ',
+                        speakerEn: 'Little Fish',
+                        lineBn: 'লালু মামা! আজ আমায় ধরো না, আমরা বরং বন্ধু হয়ে খেলি!',
+                        lineEn: 'Uncle Lalu! Do not catch me today—let us be friends and play instead!',
+                        bg: '#f3ede2',
+                        svg: `<svg viewBox="0 0 400 220" class="w-full h-full"><rect width="400" height="220" fill="#f3ede2"/><ellipse cx="195" cy="112" rx="54" ry="27" fill="#0f2635"/><path d="M242 112 L 284 86 L 284 138 Z" fill="#c5a059"/><circle cx="170" cy="105" r="5" fill="#ffffff"/><circle cx="169" cy="105" r="2.5" fill="#0f2635"/><path d="M164 124 Q 175 130, 186 124" stroke="#c5a059" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`
+                    }
+                ]
+            },
+            {
+                id: 'story-2',
+                type: 'story',
+                age: 'teens',
+                titleBn: 'মঙ্গল গ্রহের শেষ বাগান',
+                titleEn: 'The Last Garden on Mars',
+                authorBn: 'সাদমান সাকিব',
+                authorEn: 'Sadman Sakib',
+                coverBg: '#f6efe9',
+                coverSvg: `
+                    <svg viewBox="0 0 200 260" class="w-full h-full">
+                        <rect width="200" height="260" fill="#f4ebe4"/>
+                        <circle cx="100" cy="128" r="46" fill="#c5a059" opacity="0.9"/>
+                        <path d="M100 156 L 100 112" stroke="#0f2635" stroke-width="4" stroke-linecap="round"/>
+                        <path d="M100 132 Q 78 118, 84 106 Q 98 110, 100 132" fill="#0f2635"/>
+                        <path d="M100 124 Q 122 110, 116 98 Q 102 102, 100 124" fill="#0f2635"/>
+                    </svg>`,
+                contentBn: [
+                    'মঙ্গল গ্রহের বিশাল কাঁচের গম্বুজের ভেতর যখন প্রথমবারের মতো একটা সবুজ চারাগাছ মাথা তুলে দাঁড়াল, তখন পুরো কলোনিতে নেমে এল পিনপতন নীরবতা। বিজ্ঞানী রাইসা অশ্রুসিক্ত চোখে চারাগাছটির দিকে তাকিয়ে রইলেন।',
+                    'লাল বালুর এই দেশে সবুজ রং ছিল শুধুই পুরনো ছবিতে দেখা এক স্বপ্ন। আজ সেই স্বপ্ন আবার বেঁচে উঠল। রাইসা তার ডায়েরিতে লিখলেন—"যেখানে ধৈর্য আর ভালোবাসা থাকে, সেখানে মরুভূমিতেও বাগান গড়ে ওঠে।"'
+                ],
+                contentEn: [
+                    'When the very first green sprout rose inside the great glass dome on Mars, a hush fell over the entire colony. Scientist Raisa stood motionless, her eyes misty as she watched the tiny leaf catch the artificial morning light.',
+                    'In this world of endless red dust, green had only been a memory from old photographs. Tonight, she wrote in her journal: "Where patience and care endure, even a desert learns to bloom."'
+                ]
+            },
+            {
+                id: 'book-1',
+                type: 'book',
+                age: 'adults',
+                titleBn: 'ছোট অভ্যাসে বড় বদল',
+                titleEn: 'Small Habits, Big Shifts',
+                authorBn: 'ড. নাফিসা চৌধুরী',
+                authorEn: 'Dr. Nafisa Chowdhury',
+                coverBg: '#f1f5f9',
+                coverSvg: `
+                    <svg viewBox="0 0 200 260" class="w-full h-full">
+                        <rect width="200" height="260" fill="#f1f5f9"/>
+                        <rect x="44" y="158" width="22" height="52" rx="3" fill="#cbd5e1"/>
+                        <rect x="76" y="132" width="22" height="78" rx="3" fill="#64748b"/>
+                        <rect x="108" y="102" width="22" height="108" rx="3" fill="#0f2635"/>
+                        <rect x="140" y="68" width="22" height="142" rx="3" fill="#c5a059"/>
+                    </svg>`,
+                contentBn: [
+                    'আমরা প্রায়ই ভাবি, জীবনে বড় পরিবর্তন আনতে হলে বিশাল কোনো পদক্ষেপ নিতে হয়। কিন্তু বাস্তবতা হলো—প্রতিদিন মাত্র এক শতাংশ উন্নতি আপনাকে এক বছরের মাথায় অবিশ্বাস্যভাবে এগিয়ে নিয়ে যেতে পারে।',
+                    'দিনে মাত্র দশ মিনিট বই পড়া আপনার চিন্তার জগৎকে শান্ত ও প্রসারিত করে। সকালের চায়ের কাপে বা ঘুমানোর আগে ফোনটা দূরে রেখে কয়েক পৃষ্ঠা পড়ে দেখুন—ধীরে ধীরে মন আরও স্থির ও সৃজনশীল হয়ে উঠবে।'
+                ],
+                contentEn: [
+                    'We often assume meaningful change demands grand gestures. In truth, improving by just one percent each day compounds quietly into remarkable growth over the course of a year.',
+                    'Reading for just ten unhurried minutes a day clears mental clutter and widens perspective. Set the phone aside with your morning tea or before sleep, and let a few thoughtful pages steady your mind.'
+                ]
+            },
+            {
+                id: 'book-2',
+                type: 'book',
+                age: 'adults',
+                titleBn: 'মেঘলা বিকেলের চিঠি',
+                titleEn: 'Letters of a Cloudy Afternoon',
+                authorBn: 'মালিহা রহমান',
+                authorEn: 'Maliha Rahman',
+                coverBg: '#f8f5f0',
+                coverSvg: `
+                    <svg viewBox="0 0 200 260" class="w-full h-full">
+                        <rect width="200" height="260" fill="#f8f5f0"/>
+                        <rect x="40" y="88" width="120" height="84" rx="6" fill="#ffffff" stroke="#0f2635" stroke-width="3"/>
+                        <path d="M40 92 L 100 136 L 160 92" fill="none" stroke="#c5a059" stroke-width="3" stroke-linejoin="round"/>
+                        <circle cx="100" cy="136" r="7" fill="#c5a059"/>
+                    </svg>`,
+                contentBn: [
+                    'মেঘলা বিকেলে জানালার পাশে বসে পুরনো চিঠিগুলো খুলে দেখলে মনে হয়, সময় যেন থেমে গেছে। কিছু শব্দ কখনো পুরনো হয় না, শুধু আরও গভীর হয়ে ওঠে।'
+                ],
+                contentEn: [
+                    'Opening old letters by the window on a cloudy afternoon feels like stepping outside of time. Some words never age; they only grow gentler.'
+                ]
+            }
+        ];
+
+        // --- 3. Application State ---
+        const state = {
+            lang: localStorage.getItem('gg_lang') || 'bn',
+            category: 'all',
+            age: 'all',
+            search: '',
+            showingSaved: false,
+            bookmarks: JSON.parse(localStorage.getItem('gg_bookmarks') || '[]'),
+            reader: {
+                item: null,
+                fontSize: 18,
+                panelIndex: 0
+            }
+        };
+
+        // --- 4a. User Uploaded Stories / Books / Covers (Cloudinary + localStorage fallback) ---
+        let uploadedCoverFile = null;
+        let uploadedCoverDataUrl = '';
+        let uploadedPdfFile = null;
+        let uploadedPdfDataUrl = '';
+        let uploadedPdfName = '';
+        let editingItemId = null;
+
+        // Cloudinary Helpers (Unsigned Upload)
+        function getCloudinaryConfig() {
+            return {
+                cloudName: (localStorage.getItem('gg_cld_cloud_name') || 'ic7r87sy').trim(),
+                uploadPreset: (localStorage.getItem('gg_cld_upload_preset') || 'goploghor').trim()
+            };
+        }
+
+        function isCloudinaryConfigured() {
+            const cfg = getCloudinaryConfig();
+            return Boolean(cfg.cloudName && cfg.uploadPreset);
+        }
+
+        function loadCloudinarySettingsUI() {
+            const cfg = getCloudinaryConfig();
+            const nameInput = document.getElementById('cldCloudName');
+            const presetInput = document.getElementById('cldUploadPreset');
+            const badge = document.getElementById('cloudinaryStatusBadge');
+            if (!nameInput || !presetInput || !badge) return;
+
+            nameInput.value = cfg.cloudName;
+            presetInput.value = cfg.uploadPreset;
+
+            if (cfg.cloudName && cfg.uploadPreset) {
+                badge.textContent = state.lang === 'bn' ? 'সংযুক্ত' : 'Connected';
+                badge.className = 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+            } else {
+                badge.textContent = state.lang === 'bn' ? 'সংযুক্ত নয়' : 'Not Connected';
+                badge.className = 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-surface text-slate border border-borderline';
+            }
+        }
+
+        function saveCloudinarySettings(event) {
+            event.preventDefault();
+            const cloudName = document.getElementById('cldCloudName').value.trim();
+            const uploadPreset = document.getElementById('cldUploadPreset').value.trim();
+            const msg = document.getElementById('cldSaveMsg');
+
+            localStorage.setItem('gg_cld_cloud_name', cloudName);
+            localStorage.setItem('gg_cld_upload_preset', uploadPreset);
+            loadCloudinarySettingsUI();
+
+            msg.classList.remove('hidden', 'text-red-600', 'text-emerald-600');
+            if (cloudName && uploadPreset) {
+                msg.textContent = state.lang === 'bn' ? 'Cloudinary সেটিংস সংরক্ষিত হয়েছে! এখন ছবি ও PDF সরাসরি ক্লাউডে আপলোড হবে।' : 'Cloudinary connected! Images & PDFs will now upload directly to the cloud.';
+                msg.classList.add('text-emerald-600');
+            } else {
+                msg.textContent = state.lang === 'bn' ? 'Cloudinary সংযোগ সরানো হয়েছে (লোকাল মোড চালু)।' : 'Cloudinary cleared (using local browser storage).';
+                msg.classList.add('text-slate');
+            }
+        }
+
+        async function uploadToCloudinary(file, resourceType = 'auto') {
+            const { cloudName, uploadPreset } = getCloudinaryConfig();
+            const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${resourceType}/upload`;
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('upload_preset', uploadPreset);
+
+            const res = await fetch(endpoint, { method: 'POST', body: formData });
+            const data = await res.json();
+            if (!res.ok || !data.secure_url) {
+                throw new Error((data.error && data.error.message) || 'Cloudinary upload failed');
+            }
+            return data.secure_url;
+        }
+
+        function previewCoverImage(event) {
+            const file = event.target.files[0];
+            const previewBox = document.getElementById('coverPreviewBox');
+            if (!file) {
+                uploadedCoverFile = null;
+                uploadedCoverDataUrl = '';
+                previewBox.innerHTML = `<i data-lucide="image" class="w-5 h-5 text-slate/60"></i>`;
+                lucide.createIcons();
+                return;
+            }
+            uploadedCoverFile = file;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                uploadedCoverDataUrl = e.target.result;
+                previewBox.innerHTML = `<img src="${uploadedCoverDataUrl}" alt="Preview" class="w-full h-full object-cover">`;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function loadCustomItems() {
+            try {
+                // Remove any default items that were deleted by admin
+                const deletedDefaults = JSON.parse(localStorage.getItem('gg_deleted_defaults') || '[]');
+                if (Array.isArray(deletedDefaults) && deletedDefaults.length > 0) {
+                    for (let i = libraryItems.length - 1; i >= 0; i--) {
+                        if (deletedDefaults.includes(libraryItems[i].id)) {
+                            libraryItems.splice(i, 1);
+                        }
+                    }
+                }
+
+                const saved = JSON.parse(localStorage.getItem('gg_custom_items') || '[]');
+                if (Array.isArray(saved) && saved.length > 0) {
+                    // Prepend user-added items so they appear first in the grid
+                    libraryItems.unshift(...saved);
+                }
+            } catch (err) {
+                console.warn('Could not load custom items:', err);
+            }
+        }
+
+        // --- Inline Image Insertion inside Story/Book Text ---
+        function triggerInlineImageUpload() {
+            const input = document.getElementById('upInlineImgInput');
+            if (input) input.click();
+        }
+
+        function insertTextAtCursor(textarea, text) {
+            const start = textarea.selectionStart ?? textarea.value.length;
+            const end = textarea.selectionEnd ?? textarea.value.length;
+            const before = textarea.value.substring(0, start);
+            const after = textarea.value.substring(end);
+            const prefix = before && !before.endsWith('\n') ? '\n\n' : '';
+            const suffix = after && !after.startsWith('\n') ? '\n\n' : '\n';
+            textarea.value = before + prefix + text + suffix + after;
+            const newPos = (before + prefix + text + suffix).length;
+            textarea.setSelectionRange(newPos, newPos);
+            textarea.focus();
+        }
+
+        async function handleInlineImageInsert(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const textarea = document.getElementById('upContent');
+            const statusEl = document.getElementById('inlineImgStatus');
+            const btn = document.getElementById('inlineImgBtn');
+
+            btn.disabled = true;
+            statusEl.textContent = state.lang === 'bn' ? 'ছবি আপলোড হচ্ছে...' : 'Uploading image...';
+
+            try {
+                let imageUrl = '';
+                if (isCloudinaryConfigured()) {
+                    imageUrl = await uploadToCloudinary(file, 'image');
+                } else {
+                    imageUrl = await new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = (e) => resolve(e.target.result);
+                        reader.onerror = () => reject(new Error('File read failed'));
+                        reader.readAsDataURL(file);
+                    });
+                }
+
+                insertTextAtCursor(textarea, `[IMG:${imageUrl}]`);
+                statusEl.textContent = state.lang === 'bn'
+                    ? 'ছবিটি সফলভাবে যুক্ত হয়েছে! আপনি চাইলে নিচে আরও লেখা চালিয়ে যেতে পারেন।'
+                    : 'Image inserted! You can continue writing below.';
+            } catch (err) {
+                statusEl.textContent = `${state.lang === 'bn' ? 'ছবি আপলোড ব্যর্থ:' : 'Image upload failed:'} ${err.message}`;
+            } finally {
+                btn.disabled = false;
+                event.target.value = '';
+            }
+        }
+
+        function openUploadModal() {
+            editingItemId = null;
+            const titleEl = document.getElementById('uploadModalTitle');
+            const submitBtn = document.getElementById('publishSubmitBtn');
+            if (titleEl) titleEl.textContent = i18n[state.lang].uploadModalTitle;
+            if (submitBtn) submitBtn.textContent = i18n[state.lang].publishBtn;
+
+            const modal = document.getElementById('uploadModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.body.style.overflow = 'hidden';
+            document.getElementById('uploadError').classList.add('hidden');
+            lucide.createIcons();
+        }
+
+        function openEditModal(id) {
+            const item = libraryItems.find(i => i.id === id);
+            if (!item) return;
+
+            closeAdminModal();
+            editingItemId = id;
+
+            document.getElementById('upType').value = item.type || 'story';
+            document.getElementById('upAge').value = item.age || 'kids';
+            document.getElementById('upTitle').value = item.titleBn || item.titleEn || '';
+            document.getElementById('upAuthor').value = item.authorBn || item.authorEn || '';
+
+            if (item.contentBn && Array.isArray(item.contentBn)) {
+                document.getElementById('upContent').value = item.contentBn.join('\n\n');
+            } else if (item.panels && Array.isArray(item.panels)) {
+                document.getElementById('upContent').value = item.panels.map(p => p.lineBn || p.lineEn || '').join('\n\n');
+            } else {
+                document.getElementById('upContent').value = '';
+            }
+
+            // Show current cover preview
+            const previewBox = document.getElementById('coverPreviewBox');
+            if (previewBox && item.coverSvg) {
+                previewBox.innerHTML = item.coverSvg;
+            }
+
+            if (item.isPdf && item.pdfName) {
+                document.getElementById('pdfFileName').textContent = `${state.lang === 'bn' ? 'বর্তমান ফাইল:' : 'Current file:'} ${item.pdfName}`;
+            }
+
+            const titleEl = document.getElementById('uploadModalTitle');
+            const submitBtn = document.getElementById('publishSubmitBtn');
+            if (titleEl) titleEl.textContent = state.lang === 'bn' ? 'গল্প / বই / কমিক্স এডিট করুন' : 'Edit Story, Book or Comic';
+            if (submitBtn) submitBtn.textContent = state.lang === 'bn' ? 'আপডেট করুন' : 'Update';
+
+            const modal = document.getElementById('uploadModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.body.style.overflow = 'hidden';
+            document.getElementById('uploadError').classList.add('hidden');
+            lucide.createIcons();
+        }
+
+        function closeUploadModal() {
+            const modal = document.getElementById('uploadModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            document.body.style.overflow = '';
+            document.getElementById('uploadForm').reset();
+            editingItemId = null;
+            uploadedCoverFile = null;
+            uploadedCoverDataUrl = '';
+            uploadedPdfFile = null;
+            uploadedPdfDataUrl = '';
+            uploadedPdfName = '';
+            const btn = document.getElementById('publishSubmitBtn');
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = i18n[state.lang].publishBtn;
+            }
+            const titleEl = document.getElementById('uploadModalTitle');
+            if (titleEl) titleEl.textContent = i18n[state.lang].uploadModalTitle;
+            document.getElementById('pdfFileName').textContent = state.lang === 'bn'
+                ? 'PDF আপলোড করলে নিচে লেখা না লিখলেও চলবে (Cloudinary হলে বড় PDF ও চলবে)'
+                : 'Optional if you upload a PDF';
+            document.getElementById('coverPreviewBox').innerHTML = `<i data-lucide="image" class="w-5 h-5 text-slate/60"></i>`;
+            lucide.createIcons();
+        }
+
+        function handlePdfFileSelect(event) {
+            const file = event.target.files[0];
+            const errEl = document.getElementById('uploadError');
+            const nameEl = document.getElementById('pdfFileName');
+            errEl.classList.add('hidden');
+
+            if (!file) {
+                uploadedPdfFile = null;
+                uploadedPdfDataUrl = '';
+                uploadedPdfName = '';
+                nameEl.textContent = state.lang === 'bn'
+                    ? 'PDF আপলোড করলে নিচে লেখা না লিখলেও চলবে (Cloudinary হলে বড় PDF ও চলবে)'
+                    : 'Optional if you upload a PDF';
+                return;
+            }
+
+            if (!isCloudinaryConfigured() && file.size > 3 * 1024 * 1024) {
+                errEl.textContent = state.lang === 'bn'
+                    ? 'লোকাল মোডে PDF ৩ এমবি-এর কম হতে হবে। বড় PDF আপলোড করতে অ্যাডমিন প্যানেলে Cloudinary যুক্ত করুন।'
+                    : 'Without Cloudinary, PDF must be under 3MB.';
+                errEl.classList.remove('hidden');
+                event.target.value = '';
+                uploadedPdfFile = null;
+                uploadedPdfDataUrl = '';
+                uploadedPdfName = '';
+                return;
+            }
+
+            uploadedPdfFile = file;
+            uploadedPdfName = file.name;
+            if (isCloudinaryConfigured()) {
+                nameEl.textContent = `${state.lang === 'bn' ? 'Cloudinary-তে আপলোডের জন্য প্রস্তুত:' : 'Ready for Cloudinary:'} ${file.name}`;
+            } else {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    uploadedPdfDataUrl = e.target.result;
+                    nameEl.textContent = `${state.lang === 'bn' ? 'নির্বাচিত ফাইল:' : 'Selected:'} ${file.name}`;
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        async function handleUploadSubmit(event) {
+            event.preventDefault();
+            const type = document.getElementById('upType').value;
+            const age = document.getElementById('upAge').value;
+            const title = document.getElementById('upTitle').value.trim();
+            const author = document.getElementById('upAuthor').value.trim();
+            const rawContent = document.getElementById('upContent').value.trim();
+            const errEl = document.getElementById('uploadError');
+            const submitBtn = document.getElementById('publishSubmitBtn');
+
+            const existingItem = editingItemId ? libraryItems.find(i => i.id === editingItemId) : null;
+
+            errEl.classList.add('hidden');
+            if (!title || !author) return;
+            if (!uploadedPdfFile && !uploadedPdfDataUrl && !rawContent && !(existingItem && existingItem.isPdf)) {
+                errEl.textContent = state.lang === 'bn'
+                    ? 'অনুগ্রহ করে গল্পের লেখা লিখুন অথবা একটি PDF ফাইল আপলোড করুন।'
+                    : 'Please enter content text or upload a PDF file.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = state.lang === 'bn' ? 'আপলোড হচ্ছে...' : 'Uploading...';
+
+            let finalCoverUrl = uploadedCoverDataUrl;
+            let finalPdfUrl = uploadedPdfDataUrl;
+
+            try {
+                if (isCloudinaryConfigured()) {
+                    if (uploadedCoverFile) {
+                        finalCoverUrl = await uploadToCloudinary(uploadedCoverFile, 'image');
+                    }
+                    if (uploadedPdfFile) {
+                        finalPdfUrl = await uploadToCloudinary(uploadedPdfFile, 'raw');
+                    }
+                }
+            } catch (uploadErr) {
+                errEl.textContent = `${state.lang === 'bn' ? 'Cloudinary আপলোড ব্যর্থ:' : 'Cloudinary upload failed:'} ${uploadErr.message}`;
+                errEl.classList.remove('hidden');
+                submitBtn.disabled = false;
+                submitBtn.textContent = editingItemId ? (state.lang === 'bn' ? 'আপডেট করুন' : 'Update') : i18n[state.lang].publishBtn;
+                return;
+            }
+
+            const paragraphs = rawContent ? rawContent.split(/\n+/).map(p => p.trim()).filter(Boolean) : [];
+            const coverSvg = finalCoverUrl
+                ? `<img src="${finalCoverUrl}" alt="${title}" class="w-full h-full object-cover">`
+                : (existingItem && existingItem.coverSvg)
+                    ? existingItem.coverSvg
+                    : `<svg viewBox="0 0 200 260" class="w-full h-full"><rect width="200" height="260" fill="#f3ede2"/><rect x="42" y="64" width="116" height="132" rx="10" fill="#0f2635"/><circle cx="100" cy="116" r="22" fill="#c5a059"/><rect x="70" y="152" width="60" height="6" rx="3" fill="#ffffff" opacity="0.8"/>${finalPdfUrl ? '<text x="100" y="218" text-anchor="middle" fill="#0f2635" font-size="14" font-weight="700" font-family="sans-serif">PDF</text>' : ''}</svg>`;
+
+            const newItem = {
+                id: editingItemId || ('custom-' + Date.now()),
+                type,
+                age,
+                titleBn: title,
+                titleEn: title,
+                authorBn: author,
+                authorEn: author,
+                coverBg: (existingItem && existingItem.coverBg) || '#f3ede2',
+                coverSvg
+            };
+
+            if (finalPdfUrl) {
+                newItem.isPdf = true;
+                newItem.pdfDataUrl = finalPdfUrl;
+                newItem.pdfName = uploadedPdfName || `${title}.pdf`;
+            } else if (existingItem && existingItem.isPdf && !rawContent) {
+                newItem.isPdf = true;
+                newItem.pdfDataUrl = existingItem.pdfDataUrl;
+                newItem.pdfName = existingItem.pdfName;
+            } else if (type === 'comic') {
+                newItem.panels = paragraphs.map((line, idx) => ({
+                    captionBn: `প্যানেল ${idx + 1}`,
+                    captionEn: `Panel ${idx + 1}`,
+                    speakerBn: author,
+                    speakerEn: author,
+                    lineBn: line,
+                    lineEn: line,
+                    bg: idx % 2 === 0 ? '#f3ede2' : '#edf2f7',
+                    svg: coverSvg
+                }));
+            } else {
+                newItem.contentBn = paragraphs;
+                newItem.contentEn = paragraphs;
+            }
+
+            // Save to localStorage
+            try {
+                let existing = JSON.parse(localStorage.getItem('gg_custom_items') || '[]');
+                if (editingItemId) {
+                    const eIdx = existing.findIndex(i => i.id === editingItemId);
+                    if (eIdx > -1) existing[eIdx] = newItem;
+                    else existing.unshift(newItem);
+
+                    const libIdx = libraryItems.findIndex(i => i.id === editingItemId);
+                    if (libIdx > -1) libraryItems[libIdx] = newItem;
+                } else {
+                    existing.unshift(newItem);
+                    libraryItems.unshift(newItem);
+                }
+                localStorage.setItem('gg_custom_items', JSON.stringify(existing));
+                if (typeof window.pushStateToCloud === 'function') window.pushStateToCloud();
+            } catch (err) {
+                errEl.textContent = state.lang === 'bn'
+                    ? 'ব্রাউজার স্টোরেজ পূর্ণ! অনুগ্রহ করে Cloudinary যুক্ত করুন।'
+                    : 'Browser storage is full. Please connect Cloudinary.';
+                errEl.classList.remove('hidden');
+                submitBtn.disabled = false;
+                submitBtn.textContent = editingItemId ? (state.lang === 'bn' ? 'আপডেট করুন' : 'Update') : i18n[state.lang].publishBtn;
+                return;
+            }
+
+            closeUploadModal();
+            renderHeroBanner();
+            renderGrid();
+        }
+
+        // --- 4b. Custom Logo Persistence (Cloudinary + localStorage) ---
+        async function handleLogoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (isCloudinaryConfigured()) {
+                try {
+                    const url = await uploadToCloudinary(file, 'image');
+                    localStorage.setItem('gg_custom_logo', url);
+                    if (typeof window.pushStateToCloud === 'function') window.pushStateToCloud();
+                    loadSavedLogo();
+                    return;
+                } catch (err) {
+                    console.warn('Cloudinary logo upload failed, falling back to local:', err);
+                }
+            }
+
+            if (file.size > 1024 * 1024) {
+                event.target.value = '';
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const dataUrl = e.target.result;
+                try {
+                    localStorage.setItem('gg_custom_logo', dataUrl);
+                    if (typeof window.pushStateToCloud === 'function') window.pushStateToCloud();
+                    loadSavedLogo();
+                } catch (err) {
+                    console.warn('Could not save logo to localStorage:', err);
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function resetLogoToDefault() {
+            localStorage.removeItem('gg_custom_logo');
+            if (typeof window.pushStateToCloud === 'function') window.pushStateToCloud();
+            loadSavedLogo();
+        }
+
+        // --- 4c. Hidden Admin Panel Access & Functions ---
+        let secretClickCount = 0;
+        let secretClickTimer = null;
+
+        function getAdminPassword() {
+            return localStorage.getItem('gg_admin_pwd') || '1234';
+        }
+
+        // Triple-click the footer brand name to secretly open the Admin Panel
+        function handleSecretFooterClick() {
+            secretClickCount++;
+            clearTimeout(secretClickTimer);
+            secretClickTimer = setTimeout(() => { secretClickCount = 0; }, 1200);
+            if (secretClickCount >= 3) {
+                secretClickCount = 0;
+                openAdminModal();
+            }
+        }
+
+        // Keyboard shortcut: Ctrl + Shift + A (or Cmd + Shift + A on Mac)
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+                e.preventDefault();
+                openAdminModal();
+            }
+        });
+
+        function openAdminModal() {
+            const lockModal = document.getElementById('adminLockModal');
+            const input = document.getElementById('adminPwdInput');
+            const err = document.getElementById('adminPwdError');
+            input.value = '';
+            err.classList.add('hidden');
+            lockModal.classList.remove('hidden');
+            lockModal.classList.add('flex');
+            document.body.style.overflow = 'hidden';
+            setTimeout(() => input.focus(), 50);
+            lucide.createIcons();
+        }
+
+        function closeAdminLockModal() {
+            const lockModal = document.getElementById('adminLockModal');
+            lockModal.classList.add('hidden');
+            lockModal.classList.remove('flex');
+            document.body.style.overflow = '';
+        }
+
+        function verifyAdminPassword(event) {
+            event.preventDefault();
+            const entered = document.getElementById('adminPwdInput').value;
+            const err = document.getElementById('adminPwdError');
+
+            if (entered === getAdminPassword()) {
+                closeAdminLockModal();
+                const modal = document.getElementById('adminModal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                document.body.style.overflow = 'hidden';
+                document.getElementById('pwdChangeMsg').classList.add('hidden');
+                document.getElementById('cldSaveMsg').classList.add('hidden');
+                loadCloudinarySettingsUI();
+                loadSavedLogo();
+                renderAdminList();
+                renderAdminVideoList();
+                lucide.createIcons();
+            } else {
+                err.textContent = state.lang === 'bn' ? 'ভুল পাসওয়ার্ড! আবার চেষ্টা করুন।' : 'Incorrect password. Try again.';
+                err.classList.remove('hidden');
+                document.getElementById('adminPwdInput').select();
+            }
+        }
+
+        function changeAdminPassword(event) {
+            event.preventDefault();
+            const input = document.getElementById('newAdminPwd');
+            const msg = document.getElementById('pwdChangeMsg');
+            const val = input.value.trim();
+
+            msg.classList.remove('hidden', 'text-red-600', 'text-emerald-600');
+            if (val.length < 4) {
+                msg.textContent = state.lang === 'bn' ? 'কমপক্ষে ৪ অক্ষরের পাসওয়ার্ড দিন।' : 'Password must be at least 4 characters.';
+                msg.classList.add('text-red-600');
+                return;
+            }
+
+            localStorage.setItem('gg_admin_pwd', val);
+            input.value = '';
+            msg.textContent = state.lang === 'bn' ? 'পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে!' : 'Password updated successfully!';
+            msg.classList.add('text-emerald-600');
+        }
+
+        function closeAdminModal() {
+            const modal = document.getElementById('adminModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            document.body.style.overflow = '';
+        }
+
+        function renderAdminList() {
+            const listEl = document.getElementById('adminItemList');
+            const customItems = JSON.parse(localStorage.getItem('gg_custom_items') || '[]');
+            const totalEl = document.getElementById('adminTotalCount');
+            const customEl = document.getElementById('adminCustomCount');
+            if (totalEl) totalEl.textContent = libraryItems.length;
+            if (customEl) customEl.textContent = customItems.length;
+            if (!listEl) return;
+
+            listEl.innerHTML = libraryItems.map(item => {
+                const isCustom = item.id.startsWith('custom-');
+                const title = state.lang === 'bn' ? item.titleBn : item.titleEn;
+                const author = state.lang === 'bn' ? item.authorBn : item.authorEn;
+                const typeLabel = item.type === 'comic' ? (state.lang === 'bn' ? 'কমিক্স' : 'Comic')
+                    : item.type === 'book' ? (state.lang === 'bn' ? 'বই' : 'Book')
+                    : (state.lang === 'bn' ? 'গল্প' : 'Story');
+
+                return `
+                <div class="py-3 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-12 rounded-md overflow-hidden border border-borderline shrink-0 bg-surface">
+                            ${item.coverSvg}
+                        </div>
+                        <div class="min-w-0">
+                            <p class="text-sm font-medium text-navy truncate">${title}</p>
+                            <p class="text-xs text-slate truncate">${author} • ${typeLabel}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button onclick="openEditModal('${item.id}')" class="px-2.5 py-1 rounded-full text-xs text-navy border border-borderline hover:bg-surface transition-colors">
+                            ${state.lang === 'bn' ? 'এডিট' : 'Edit'}
+                        </button>
+                        <button onclick="deleteCustomItem('${item.id}')" class="px-2.5 py-1 rounded-full text-xs text-red-600 border border-red-200 hover:bg-red-50 transition-colors">
+                            ${state.lang === 'bn' ? 'মুছুন' : 'Delete'}
+                        </button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function deleteCustomItem(id) {
+            const idx = libraryItems.findIndex(i => i.id === id);
+            if (idx > -1) libraryItems.splice(idx, 1);
+
+            if (id.startsWith('custom-')) {
+                const saved = JSON.parse(localStorage.getItem('gg_custom_items') || '[]').filter(i => i.id !== id);
+                localStorage.setItem('gg_custom_items', JSON.stringify(saved));
+            } else {
+                const deletedDefaults = JSON.parse(localStorage.getItem('gg_deleted_defaults') || '[]');
+                if (!deletedDefaults.includes(id)) {
+                    deletedDefaults.push(id);
+                    localStorage.setItem('gg_deleted_defaults', JSON.stringify(deletedDefaults));
+                }
+            }
+            if (typeof window.pushStateToCloud === 'function') window.pushStateToCloud();
+            // Remove from bookmarks if saved
+            const bIdx = state.bookmarks.indexOf(id);
+            if (bIdx > -1) {
+                state.bookmarks.splice(bIdx, 1);
+                localStorage.setItem('gg_bookmarks', JSON.stringify(state.bookmarks));
+                updateSavedCounter();
+            }
+
+            renderAdminList();
+            renderHeroBanner();
+            renderGrid();
+        }
+
+        // --- 5. Language ---
+        function toggleLanguage() {
+            state.lang = state.lang === 'bn' ? 'en' : 'bn';
+            localStorage.setItem('gg_lang', state.lang);
+            applyLanguage();
+            renderHeroBanner();
+            renderGrid();
+            if (state.reader.item) renderReaderContent();
+        }
+
+        function applyLanguage() {
+            const t = i18n[state.lang];
+            document.documentElement.lang = state.lang;
+            document.getElementById('brandWordmark').textContent = t.brand;
+            document.getElementById('footerBrand').textContent = t.brand;
+            document.getElementById('langBtn').textContent = state.lang === 'bn' ? 'EN' : 'বাংলা';
+            document.getElementById('searchInput').placeholder = t.searchPlaceholder;
+
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (t[key]) el.textContent = t[key];
+            });
+        }
+
+        // --- 6. Filtering ---
+        function updateTopFilterDropdown() {
+            const select = document.getElementById('ageSelect');
+            const label = document.getElementById('ageSelectLabel');
+            if (!select) return;
+
+            if (!state.showingSaved && state.category === 'video') {
+                if (label) label.textContent = state.lang === 'bn' ? 'ক্যাটাগরি:' : 'Category:';
+                select.innerHTML = VIDEO_CATEGORIES.map(cat =>
+                    `<option value="${cat}" ${selectedVideoCategory === cat ? 'selected' : ''}>${cat === 'সব' ? (state.lang === 'bn' ? 'সকল ক্যাটাগরি' : 'All Categories') : cat}</option>`
+                ).join('');
+            } else {
+                const t = i18n[state.lang];
+                if (label) label.textContent = t.ageLabel;
+                select.innerHTML = `
+                    <option value="all" ${state.age === 'all' ? 'selected' : ''}>${t.ageAll}</option>
+                    <option value="kids" ${state.age === 'kids' ? 'selected' : ''}>${t.ageKids}</option>
+                    <option value="teens" ${state.age === 'teens' ? 'selected' : ''}>${t.ageTeens}</option>
+                    <option value="adults" ${state.age === 'adults' ? 'selected' : ''}>${t.ageAdults}</option>
+                `;
+            }
+        }
+
+        function handleTopFilterChange(val) {
+            if (!state.showingSaved && state.category === 'video') {
+                setVideoCategory(val);
+            } else {
+                setAgeGroup(val);
+            }
+        }
+
+        function setCategory(cat) {
+            state.showingSaved = false;
+            state.category = cat;
+            document.getElementById('savedHeader').classList.add('hidden');
+
+            document.querySelectorAll('.cat-tab').forEach(btn => {
+                const isActive = btn.dataset.cat === cat;
+                btn.classList.toggle('active', isActive);
+                btn.classList.toggle('text-navy', isActive);
+                btn.classList.toggle('text-slate', !isActive);
+            });
+            selectedVideoChannel = null;
+            updateTopFilterDropdown();
+            renderGrid();
+
+            // Show floating notice box when user enters Video section
+            if (cat === 'video') {
+                openVideoNoticeModal();
+            }
+        }
+
+        function openVideoNoticeModal() {
+            const modal = document.getElementById('videoNoticeModal');
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+
+        function closeVideoNoticeModal() {
+            const modal = document.getElementById('videoNoticeModal');
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // --- 6b. Creator-wise YouTube Video System (Category -> Channel -> Playlist) ---
+        let videoItems = [];
+        let uploadedVidThumbFile = null;
+        let uploadedVidThumbDataUrl = '';
+        let selectedVideoCategory = 'সব';
+        let selectedVideoChannel = null;
+        const VIDEO_CATEGORIES = ['সব', 'ইতিহাস', 'ইসলামিক', 'গল্প ও কার্টুন', 'শিক্ষামূলক', 'অন্যান্য'];
+
+        function extractYouTubeId(url) {
+            if (!url) return '';
+            const patterns = [
+                /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/
+            ];
+            for (const pattern of patterns) {
+                const match = url.match(pattern);
+                if (match && match[1]) return match[1];
+            }
+            return '';
+        }
+
+        function loadVideos() {
+            try {
+                const saved = JSON.parse(localStorage.getItem('gg_videos') || '[]');
+                if (Array.isArray(saved)) videoItems = saved;
+            } catch (err) {
+                console.warn('Could not load videos:', err);
+                videoItems = [];
+            }
+        }
+
+        function saveVideos() {
+            localStorage.setItem('gg_videos', JSON.stringify(videoItems));
+            if (typeof window.pushStateToCloud === 'function') window.pushStateToCloud();
+        }
+
+        function openVideoUploadModal() {
+            uploadedVidThumbFile = null;
+            uploadedVidThumbDataUrl = '';
+            document.getElementById('videoUploadForm').reset();
+            document.getElementById('videoUploadError').classList.add('hidden');
+            document.getElementById('vidThumbPreview').innerHTML = `<i data-lucide="image" class="w-4 h-4 text-slate/60"></i>`;
+            const modal = document.getElementById('videoUploadModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeVideoUploadModal() {
+            const modal = document.getElementById('videoUploadModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            uploadedVidThumbFile = null;
+            uploadedVidThumbDataUrl = '';
+        }
+
+        function previewVideoThumb(event) {
+            const file = event.target.files[0];
+            const box = document.getElementById('vidThumbPreview');
+            if (!file) {
+                uploadedVidThumbFile = null;
+                uploadedVidThumbDataUrl = '';
+                box.innerHTML = `<i data-lucide="image" class="w-4 h-4 text-slate/60"></i>`;
+                lucide.createIcons();
+                return;
+            }
+            uploadedVidThumbFile = file;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                uploadedVidThumbDataUrl = e.target.result;
+                box.innerHTML = `<img src="${uploadedVidThumbDataUrl}" alt="Thumbnail" class="w-full h-full object-cover">`;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function handleVideoSubmit(event) {
+            event.preventDefault();
+            const creator = document.getElementById('vidCreator').value.trim();
+            const category = document.getElementById('vidCategory').value || 'অন্যান্য';
+            const title = document.getElementById('vidTitle').value.trim();
+            const url = document.getElementById('vidUrl').value.trim();
+            const errEl = document.getElementById('videoUploadError');
+            const btn = document.getElementById('vidSubmitBtn');
+
+            errEl.classList.add('hidden');
+            const youtubeId = extractYouTubeId(url);
+            if (!youtubeId) {
+                errEl.textContent = 'সঠিক একটি ইউটিউব ভিডিও লিংক (URL) দিন।';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'আপলোড হচ্ছে...';
+
+            let thumbUrl = `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg`;
+            try {
+                if (uploadedVidThumbFile) {
+                    if (isCloudinaryConfigured()) {
+                        thumbUrl = await uploadToCloudinary(uploadedVidThumbFile, 'image');
+                    } else {
+                        thumbUrl = uploadedVidThumbDataUrl;
+                    }
+                }
+            } catch (err) {
+                errEl.textContent = `থাম্বনেইল আপলোড ব্যর্থ: ${err.message}`;
+                errEl.classList.remove('hidden');
+                btn.disabled = false;
+                btn.textContent = 'ভিডিও প্রকাশ করুন';
+                return;
+            }
+
+            videoItems.unshift({
+                id: 'vid-' + Date.now(),
+                creator,
+                category,
+                title,
+                youtubeId,
+                url,
+                thumbnail: thumbUrl
+            });
+
+            saveVideos();
+            btn.disabled = false;
+            btn.textContent = 'ভিডিও প্রকাশ করুন';
+            closeVideoUploadModal();
+            renderAdminVideoList();
+            if (state.category === 'video') renderVideos();
+        }
+
+        function deleteVideo(id) {
+            videoItems = videoItems.filter(v => v.id !== id);
+            saveVideos();
+            renderAdminVideoList();
+            if (state.category === 'video') renderVideos();
+        }
+
+        function renderAdminVideoList() {
+            const listEl = document.getElementById('adminVideoList');
+            const countEl = document.getElementById('adminVideoCount');
+            if (countEl) countEl.textContent = videoItems.length;
+            if (!listEl) return;
+
+            if (videoItems.length === 0) {
+                listEl.innerHTML = `<p class="p-4 text-xs text-slate text-center">এখনো কোনো ভিডিও যোগ করা হয়নি।</p>`;
+                return;
+            }
+
+            listEl.innerHTML = videoItems.map(v => `
+                <div class="p-3 flex items-center justify-between gap-3 bg-white">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <img src="${v.thumbnail}" alt="${v.title}" class="w-16 h-10 rounded-md object-cover border border-borderline shrink-0">
+                        <div class="min-w-0">
+                            <p class="text-xs font-medium text-navy truncate">${v.title}</p>
+                            <p class="text-[11px] text-gold font-medium truncate">${v.creator} • ${v.category || 'অন্যান্য'}</p>
+                            <p class="text-[10px] text-slate truncate">${v.url || ''}</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="deleteVideo('${v.id}')" class="px-2.5 py-1 rounded-full text-xs text-red-600 border border-red-200 hover:bg-red-50 transition-colors shrink-0">
+                        ${state.lang === 'bn' ? 'মুছুন' : 'Delete'}
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function setVideoCategory(cat) {
+            selectedVideoCategory = cat;
+            selectedVideoChannel = null;
+            renderVideos();
+        }
+
+        function openVideoChannel(creatorName) {
+            selectedVideoChannel = creatorName;
+            renderVideos();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function backToVideoChannels() {
+            selectedVideoChannel = null;
+            renderVideos();
+        }
+
+        function renderVideos() {
+            const container = document.getElementById('videoSectionContainer');
+            const empty = document.getElementById('emptyState');
+            if (!container) return;
+
+            const filtered = videoItems.filter(v => {
+                const vCat = v.category || 'অন্যান্য';
+                if (selectedVideoCategory !== 'সব' && vCat !== selectedVideoCategory) return false;
+                if (state.search && !`${v.title} ${v.creator} ${vCat}`.toLowerCase().includes(state.search)) return false;
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = '';
+                empty.classList.remove('hidden');
+                return;
+            }
+
+            empty.classList.add('hidden');
+
+            // Step 2: If a Channel is selected, show Playlist Collection View
+            if (selectedVideoChannel) {
+                const channelVideos = filtered.filter(v => (v.creator || 'অন্যান্য') === selectedVideoChannel);
+                if (channelVideos.length === 0) {
+                    selectedVideoChannel = null;
+                } else {
+                    container.innerHTML = `
+                        <section class="space-y-5">
+                            <div class="flex flex-col items-start gap-2.5 border-b border-borderline pb-3">
+                                <button type="button" onclick="backToVideoChannels()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-borderline text-xs font-medium text-navy hover:bg-surface transition-colors">
+                                    <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                                    <span>সকল চ্যানেল</span>
+                                </button>
+                                <div>
+                                    <h2 class="text-lg sm:text-xl font-semibold text-navy leading-tight">${selectedVideoChannel}</h2>
+                                    <p class="text-[11px] text-slate">প্লেলিস্ট কালেকশন • ${channelVideos.length} টি ভিডিও</p>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                ${channelVideos.map((v, idx) => `
+                                    <article onclick="openVideoPlayer('${v.id}')" class="group cursor-pointer flex items-center gap-3.5 p-2.5 rounded-xl border border-borderline bg-white hover:border-navy/30 hover:shadow-sm transition-all">
+                                        <span class="w-6 text-center text-xs font-semibold text-slate shrink-0">${idx + 1}</span>
+                                        <div class="relative w-32 sm:w-36 aspect-video rounded-lg overflow-hidden bg-surface shrink-0">
+                                            <img src="${v.thumbnail}" alt="${v.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy">
+                                            <div class="absolute inset-0 bg-navy/25 group-hover:bg-navy/40 transition-colors flex items-center justify-center">
+                                                <div class="w-8 h-8 rounded-full bg-white/95 text-navy flex items-center justify-center shadow">
+                                                    <i data-lucide="play" class="w-3.5 h-3.5 fill-navy ml-0.5"></i>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="min-w-0 flex-1">
+                                            <p class="text-[10px] font-medium text-gold mb-0.5">${v.category || 'অন্যান্য'}</p>
+                                            <h3 class="text-sm font-medium text-navy leading-snug line-clamp-2 group-hover:text-gold transition-colors">${v.title}</h3>
+                                        </div>
+                                    </article>
+                                `).join('')}
+                            </div>
+                        </section>
+                    `;
+                    lucide.createIcons();
+                    return;
+                }
+            }
+
+            // Step 3: Show Channel Cards Grid (Grouped by Creator Name)
+            const grouped = {};
+            filtered.forEach(v => {
+                const name = v.creator || 'অন্যান্য';
+                if (!grouped[name]) grouped[name] = [];
+                grouped[name].push(v);
+            });
+
+            container.innerHTML = `
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    ${Object.entries(grouped).map(([creator, vids]) => {
+                        const coverThumb = vids[0].thumbnail;
+                        const catLabel = vids[0].category || 'অন্যান্য';
+                        return `
+                            <article onclick="openVideoChannel('${creator.replace(/'/g, "\\'")}')" class="group cursor-pointer rounded-2xl border border-borderline bg-white overflow-hidden hover:border-navy/30 hover:shadow-md transition-all flex flex-col">
+                                <div class="relative aspect-video w-full bg-surface overflow-hidden">
+                                    <img src="${coverThumb}" alt="${creator}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy">
+                                    <div class="absolute inset-0 bg-gradient-to-t from-navy/80 via-navy/20 to-transparent"></div>
+                                    <span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-white/95 text-navy text-[10px] font-semibold">${catLabel}</span>
+                                    <div class="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-navy/90 text-white text-[11px] font-medium flex items-center gap-1.5">
+                                        <i data-lucide="list-video" class="w-3.5 h-3.5 text-gold"></i>
+                                        <span>${vids.length} টি ভিডিও</span>
+                                    </div>
+                                </div>
+                                <div class="p-4 flex items-center justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <h3 class="text-base font-semibold text-navy truncate group-hover:text-gold transition-colors">${creator}</h3>
+                                        <p class="text-xs text-slate mt-0.5">প্লেলিস্ট দেখতে ক্লিক করুন</p>
+                                    </div>
+                                    <div class="w-8 h-8 rounded-full bg-surface border border-borderline flex items-center justify-center text-navy group-hover:bg-navy group-hover:text-white transition-colors shrink-0">
+                                        <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                                    </div>
+                                </div>
+                            </article>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+
+            lucide.createIcons();
+        }
+
+        function openVideoPlayer(id) {
+            const video = videoItems.find(v => v.id === id);
+            if (!video) return;
+            document.getElementById('playerVideoTitle').textContent = video.title;
+            document.getElementById('playerVideoCreator').textContent = video.creator;
+            const modal = document.getElementById('videoPlayerModal');
+            const container = document.getElementById('youtubePlayerContainer');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.body.style.overflow = 'hidden';
+            // Inject a fresh iframe after modal is visible so YouTube measures full width on mobile
+            requestAnimationFrame(() => {
+                container.innerHTML = `<iframe
+                    src="https://www.youtube.com/embed/${video.youtubeId}?autoplay=1&rel=0&playsinline=1"
+                    width="100%"
+                    height="100%"
+                    style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; display: block;"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowfullscreen
+                ></iframe>`;
+            });
+            lucide.createIcons();
+        }
+
+        function closeVideoPlayer() {
+            const modal = document.getElementById('videoPlayerModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            const container = document.getElementById('youtubePlayerContainer');
+            if (container) container.innerHTML = '';
+            document.body.style.overflow = '';
+        }
+
+        function setAgeGroup(age) {
+            state.age = age;
+            renderGrid();
+        }
+
+        function handleSearch(val) {
+            state.search = val.trim().toLowerCase();
+            renderGrid();
+        }
+
+        function toggleSavedView() {
+            state.showingSaved = !state.showingSaved;
+            document.getElementById('savedHeader').classList.toggle('hidden', !state.showingSaved);
+            const btn = document.getElementById('savedNavBtn');
+            btn.classList.toggle('bg-surface', state.showingSaved);
+            btn.classList.toggle('border-navy/30', state.showingSaved);
+            renderGrid();
+        }
+
+        function resetFilters() {
+            state.category = 'all';
+            state.age = 'all';
+            state.search = '';
+            state.showingSaved = false;
+            document.getElementById('searchInput').value = '';
+            document.getElementById('ageSelect').value = 'all';
+            document.getElementById('savedHeader').classList.add('hidden');
+            document.getElementById('savedNavBtn').classList.remove('bg-surface', 'border-navy/30');
+            setCategory('all');
+        }
+
+        // --- 7. Render Grid ---
+        function renderHeroBanner() {
+            const banner = document.getElementById('heroBanner');
+            if (!banner) return;
+
+            // Hide banner when searching or viewing Saved Shelf to keep it clean
+            if (state.showingSaved || state.search || libraryItems.length === 0) {
+                banner.classList.add('hidden');
+                return;
+            }
+
+            banner.classList.remove('hidden');
+            const latest = libraryItems[0];
+            const isBn = state.lang === 'bn';
+            const title = isBn ? latest.titleBn : latest.titleEn;
+            const author = isBn ? latest.authorBn : latest.authorEn;
+            const typeLabel = latest.type === 'comic' ? (isBn ? 'কমিক্স' : 'Comic')
+                : latest.type === 'book' ? (isBn ? 'বই' : 'Book')
+                : (isBn ? 'গল্প' : 'Story');
+
+            document.getElementById('heroTypeBadge').textContent = `• ${typeLabel}`;
+            document.getElementById('heroTitle').textContent = title;
+            document.getElementById('heroAuthor').textContent = author;
+
+            const coverEl = document.getElementById('heroCover');
+            coverEl.innerHTML = latest.coverSvg;
+            coverEl.onclick = () => openReader(latest.id);
+
+            const readBtn = document.getElementById('heroReadBtn');
+            readBtn.onclick = () => openReader(latest.id);
+        }
+
+        function renderGrid() {
+            const grid = document.getElementById('contentGrid');
+            const videoContainer = document.getElementById('videoSectionContainer');
+            const empty = document.getElementById('emptyState');
+            const banner = document.getElementById('heroBanner');
+
+            if (!state.showingSaved && state.category === 'video') {
+                if (banner) banner.classList.add('hidden');
+                grid.classList.add('hidden');
+                if (videoContainer) videoContainer.classList.remove('hidden');
+                renderVideos();
+                return;
+            }
+
+            if (videoContainer) videoContainer.classList.add('hidden');
+            grid.classList.remove('hidden');
+            if (banner) {
+                banner.classList.toggle('hidden', state.showingSaved || Boolean(state.search));
+            }
+
+            const filtered = libraryItems.filter(item => {
+                if (state.showingSaved && !state.bookmarks.includes(item.id)) return false;
+                if (!state.showingSaved && state.category !== 'all' && item.type !== state.category) return false;
+                if (state.age !== 'all' && item.age !== state.age) return false;
+                if (state.search) {
+                    const haystack = `${item.titleBn} ${item.titleEn} ${item.authorBn} ${item.authorEn}`.toLowerCase();
+                    if (!haystack.includes(state.search)) return false;
+                }
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                empty.classList.remove('hidden');
+                return;
+            }
+
+            empty.classList.add('hidden');
+            grid.innerHTML = filtered.map(item => {
+                const isSaved = state.bookmarks.includes(item.id);
+                const title = state.lang === 'bn' ? item.titleBn : item.titleEn;
+                const author = state.lang === 'bn' ? item.authorBn : item.authorEn;
+
+                return `
+                <article class="book-card group cursor-pointer flex flex-col" onclick="openReader('${item.id}')">
+                    <div class="cover-wrap aspect-[3/4] w-full rounded-xl overflow-hidden border border-borderline bg-surface">
+                        ${item.coverSvg}
+                    </div>
+                    <div class="pt-3 flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <h3 class="text-sm sm:text-[15px] font-medium text-navy leading-snug truncate group-hover:text-gold transition-colors">${title}</h3>
+                            <p class="text-xs text-slate mt-0.5 truncate">${author}</p>
+                        </div>
+                        <button
+                            onclick="event.stopPropagation(); toggleBookmark('${item.id}')"
+                            class="p-1 -mr-1 text-slate/60 hover:text-gold transition-colors shrink-0"
+                            aria-label="Bookmark"
+                        >
+                            <i data-lucide="bookmark" class="w-4 h-4 ${isSaved ? 'fill-gold text-gold' : ''}"></i>
+                        </button>
+                    </div>
+                </article>`;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // --- 8. Bookmarks ---
+        function toggleBookmark(id) {
+            const idx = state.bookmarks.indexOf(id);
+            if (idx > -1) state.bookmarks.splice(idx, 1);
+            else state.bookmarks.push(id);
+
+            localStorage.setItem('gg_bookmarks', JSON.stringify(state.bookmarks));
+            updateSavedCounter();
+            renderGrid();
+            updateReaderBookmark();
+        }
+
+        function updateSavedCounter() {
+            document.getElementById('savedCount').textContent = `(${state.bookmarks.length})`;
+        }
+
+        function toggleReaderBookmark() {
+            if (state.reader.item) toggleBookmark(state.reader.item.id);
+        }
+
+        function updateReaderBookmark() {
+            if (!state.reader.item) return;
+            const isSaved = state.bookmarks.includes(state.reader.item.id);
+            const btn = document.getElementById('readerBookmarkBtn');
+            btn.innerHTML = `<i data-lucide="bookmark" class="w-4 h-4 ${isSaved ? 'fill-gold text-gold' : ''}"></i>`;
+            lucide.createIcons();
+        }
+
+        // --- 9. Distraction-Free Reader ---
+        function openReader(id) {
+            const item = libraryItems.find(i => i.id === id);
+            if (!item) return;
+
+            state.reader.item = item;
+            state.reader.panelIndex = 0;
+
+            const modal = document.getElementById('readerModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.body.style.overflow = 'hidden';
+
+            renderReaderContent();
+            updateReaderBookmark();
+        }
+
+        function closeReader() {
+            const modal = document.getElementById('readerModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            document.body.style.overflow = '';
+            state.reader.item = null;
+        }
+
+        function renderReaderContent() {
+            const item = state.reader.item;
+            if (!item) return;
+
+            const isBn = state.lang === 'bn';
+            const title = isBn ? item.titleBn : item.titleEn;
+            const author = isBn ? item.authorBn : item.authorEn;
+
+            document.getElementById('readerTitle').textContent = title;
+
+            const scrollArea = document.getElementById('readerScrollArea');
+            const textCol = document.getElementById('textReaderColumn');
+            const comicCol = document.getElementById('comicReaderColumn');
+            const pdfCol = document.getElementById('pdfReaderColumn');
+            const textControls = document.getElementById('textSizeControls');
+            const comicControls = document.getElementById('comicControls');
+
+            if (item.isPdf && item.pdfDataUrl) {
+                if (scrollArea) {
+                    scrollArea.classList.remove('px-5', 'sm:px-8', 'py-10', 'sm:py-14');
+                    scrollArea.classList.add('px-2', 'sm:px-6', 'py-3', 'sm:py-6');
+                }
+                textCol.classList.add('hidden');
+                comicCol.classList.add('hidden');
+                pdfCol.classList.remove('hidden');
+                textControls.classList.add('hidden');
+                comicControls.classList.add('hidden');
+                comicControls.classList.remove('flex');
+
+                document.getElementById('pdfReaderMeta').textContent = `${title} • ${author}`;
+                // Hide browser default PDF toolbar & side thumbnails
+                const basePdfUrl = item.pdfDataUrl.split('#')[0];
+                const isMobile = window.innerWidth < 768;
+                document.getElementById('pdfFrame').src = isMobile
+                    ? `${basePdfUrl}#toolbar=0&navpanes=0`
+                    : `${basePdfUrl}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`;
+                const dlLink = document.getElementById('pdfDownloadLink');
+                dlLink.href = basePdfUrl;
+                dlLink.download = item.pdfName || 'document.pdf';
+            } else if (item.type === 'comic') {
+                if (scrollArea) {
+                    scrollArea.classList.add('px-5', 'sm:px-8', 'py-10', 'sm:py-14');
+                    scrollArea.classList.remove('px-2', 'sm:px-6', 'py-3', 'sm:py-6');
+                }
+                pdfCol.classList.add('hidden');
+                document.getElementById('pdfFrame').src = '';
+                textCol.classList.add('hidden');
+                comicCol.classList.remove('hidden');
+                textControls.classList.add('hidden');
+                comicControls.classList.remove('hidden');
+                comicControls.classList.add('flex');
+
+                const total = item.panels.length;
+                document.getElementById('comicCounter').textContent = `${state.reader.panelIndex + 1}/${total}`;
+                document.getElementById('comicPrevBtn').disabled = state.reader.panelIndex === 0;
+                document.getElementById('comicNextBtn').disabled = state.reader.panelIndex === total - 1;
+
+                // Show stacked comic panels with the current one highlighted
+                comicCol.innerHTML = item.panels.map((p, idx) => {
+                    const caption = isBn ? p.captionBn : p.captionEn;
+                    const speaker = isBn ? p.speakerBn : p.speakerEn;
+                    const line = isBn ? p.lineBn : p.lineEn;
+                    const isActive = idx === state.reader.panelIndex;
+
+                    return `
+                    <div id="panel-${idx}" class="rounded-2xl border ${isActive ? 'border-navy/40' : 'border-borderline opacity-80'} overflow-hidden transition-all" onclick="jumpToPanel(${idx})">
+                        <div class="px-4 py-2.5 bg-surface border-b border-borderline text-xs font-medium text-slate">${caption}</div>
+                        <div class="aspect-[16/9] w-full" style="background:${p.bg}">${p.svg}</div>
+                        <div class="p-4 sm:p-5 bg-white border-t border-borderline">
+                            <span class="text-xs font-semibold text-gold uppercase tracking-wider">${speaker}</span>
+                            <p class="text-sm sm:text-base text-navy mt-1 leading-relaxed">${line}</p>
+                        </div>
+                    </div>`;
+                }).join('');
+            } else {
+                if (scrollArea) {
+                    scrollArea.classList.add('px-5', 'sm:px-8', 'py-10', 'sm:py-14');
+                    scrollArea.classList.remove('px-2', 'sm:px-6', 'py-3', 'sm:py-6');
+                }
+                pdfCol.classList.add('hidden');
+                document.getElementById('pdfFrame').src = '';
+                comicCol.classList.add('hidden');
+                textCol.classList.remove('hidden');
+                textControls.classList.remove('hidden');
+                comicControls.classList.add('hidden');
+                comicControls.classList.remove('flex');
+
+                const typeLabel = item.type === 'book' ? (isBn ? 'বই' : 'Book') : (isBn ? 'গল্প' : 'Story');
+                document.getElementById('readerMeta').textContent = typeLabel;
+                document.getElementById('readerArticleTitle').textContent = title;
+                document.getElementById('readerArticleAuthor').textContent = author;
+
+                const bodyEl = document.getElementById('readerArticleBody');
+                bodyEl.style.fontSize = `${state.reader.fontSize}px`;
+                const paragraphs = isBn ? item.contentBn : item.contentEn;
+                bodyEl.innerHTML = paragraphs.map(p => {
+                    const trimmed = p.trim();
+                    const imgMatch = trimmed.match(/^\[IMG:(.+?)\]$/);
+                    if (imgMatch) {
+                        const src = imgMatch[1].trim();
+                        return `<figure class="my-8">
+                            <img src="${src}" alt="${title}" class="w-full max-h-[520px] object-contain rounded-2xl border border-borderline bg-surface mx-auto shadow-sm" loading="lazy">
+                        </figure>`;
+                    }
+                    return `<p>${p}</p>`;
+                }).join('');
+            }
+
+            document.getElementById('readerScrollArea').scrollTop = 0;
+        }
+
+        function adjustFontSize(delta) {
+            state.reader.fontSize = Math.min(28, Math.max(15, state.reader.fontSize + delta));
+            document.getElementById('readerArticleBody').style.fontSize = `${state.reader.fontSize}px`;
+        }
+
+        function prevComicPanel() {
+            if (state.reader.panelIndex > 0) {
+                state.reader.panelIndex--;
+                renderReaderContent();
+                scrollToActivePanel();
+            }
+        }
+
+        function nextComicPanel() {
+            const total = state.reader.item.panels.length;
+            if (state.reader.panelIndex < total - 1) {
+                state.reader.panelIndex++;
+                renderReaderContent();
+                scrollToActivePanel();
+            }
+        }
+
+        function jumpToPanel(idx) {
+            state.reader.panelIndex = idx;
+            renderReaderContent();
+            scrollToActivePanel();
+        }
+
+        function scrollToActivePanel() {
+            const el = document.getElementById(`panel-${state.reader.panelIndex}`);
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', e => {
+            if (!state.reader.item) return;
+            if (e.key === 'Escape') closeReader();
+            if (state.reader.item.type === 'comic') {
+                if (e.key === 'ArrowRight') nextComicPanel();
+                if (e.key === 'ArrowLeft') prevComicPanel();
+            }
+        });
+
+        // --- 10. Logo Menu Helpers (Admin Only) ---
+        function triggerLogoUpload() {
+            const input = document.getElementById('logoFileInput');
+            if (input) input.click();
+        }
+
+        function loadSavedLogo() {
+            const savedLogo = localStorage.getItem('gg_custom_logo');
+            const defaultSvg = document.getElementById('defaultLogoSvg');
+            const customImg = document.getElementById('customLogoImg');
+            const resetBtn = document.getElementById('resetLogoBtn');
+            const adminPreview = document.getElementById('adminLogoPreview');
+            const adminPlaceholder = document.getElementById('adminLogoPlaceholder');
+            if (!defaultSvg || !customImg) return;
+
+            if (savedLogo) {
+                customImg.src = savedLogo;
+                customImg.classList.remove('hidden');
+                defaultSvg.classList.add('hidden');
+                if (resetBtn) resetBtn.classList.remove('hidden');
+                if (adminPreview) {
+                    adminPreview.src = savedLogo;
+                    adminPreview.classList.remove('hidden');
+                }
+                if (adminPlaceholder) adminPlaceholder.classList.add('hidden');
+            } else {
+                customImg.src = '';
+                customImg.classList.add('hidden');
+                defaultSvg.classList.remove('hidden');
+                if (resetBtn) resetBtn.classList.add('hidden');
+                if (adminPreview) {
+                    adminPreview.src = '';
+                    adminPreview.classList.add('hidden');
+                }
+                if (adminPlaceholder) adminPlaceholder.classList.remove('hidden');
+            }
+        }
+
+        // --- 11. Initialize App on Load ---
+        // --- 10b. Export / Copy / Import Backup (Sync PC & Mobile) ---
+        function buildBackupPayload() {
+            return {
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                customItems: JSON.parse(localStorage.getItem('gg_custom_items') || '[]'),
+                deletedDefaults: JSON.parse(localStorage.getItem('gg_deleted_defaults') || '[]'),
+                videos: JSON.parse(localStorage.getItem('gg_videos') || '[]'),
+                customLogo: localStorage.getItem('gg_custom_logo') || ''
+            };
+        }
+
+        function showSyncMsg(text, isError = false) {
+            const msg = document.getElementById('syncStatusMsg');
+            if (!msg) return;
+            msg.textContent = text;
+            msg.classList.remove('hidden', 'text-red-600', 'text-emerald-600');
+            msg.classList.add(isError ? 'text-red-600' : 'text-emerald-600');
+        }
+
+        function exportSiteData() {
+            try {
+                const data = buildBackupPayload();
+                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `kiccha-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showSyncMsg('ব্যাকআপ ফাইল ডাউনলোড হয়েছে! এখন যেকোনো মোবাইল বা পিসির অ্যাডমিন প্যানেলে এটি ইমপোর্ট করুন।');
+            } catch (err) {
+                showSyncMsg('ব্যাকআপ তৈরি করতে সমস্যা হয়েছে: ' + err.message, true);
+            }
+        }
+
+        function copySiteDataForCode() {
+            try {
+                const jsonStr = JSON.stringify(buildBackupPayload());
+                const temp = document.createElement('textarea');
+                temp.value = jsonStr;
+                document.body.appendChild(temp);
+                temp.select();
+                document.execCommand('copy');
+                document.body.removeChild(temp);
+                showSyncMsg('সব ডাটা কপি হয়েছে! চাইলে এই লেখাটি চ্যাটে আমাকে পাঠিয়ে দিন—আমি কোডের ভেতরে স্থায়ীভাবে বসিয়ে দেব।');
+            } catch (err) {
+                showSyncMsg('কপি করতে সমস্যা হয়েছে: ' + err.message, true);
+            }
+        }
+
+        function importSiteData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (Array.isArray(data.customItems)) {
+                        localStorage.setItem('gg_custom_items', JSON.stringify(data.customItems));
+                    }
+                    if (Array.isArray(data.deletedDefaults)) {
+                        localStorage.setItem('gg_deleted_defaults', JSON.stringify(data.deletedDefaults));
+                    }
+                    if (Array.isArray(data.videos)) {
+                        localStorage.setItem('gg_videos', JSON.stringify(data.videos));
+                    }
+                    if (typeof data.customLogo === 'string') {
+                        if (data.customLogo) localStorage.setItem('gg_custom_logo', data.customLogo);
+                        else localStorage.removeItem('gg_custom_logo');
+                    }
+                    showSyncMsg('সফলভাবে ইমপোর্ট হয়েছে! পেজটি রিলোড হচ্ছে...');
+                    setTimeout(() => location.reload(), 900);
+                } catch (err) {
+                    showSyncMsg('সঠিক JSON ব্যাকআপ ফাইল নির্বাচন করুন।', true);
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function initApp() {
+            loadCustomItems();
+            loadVideos();
+            loadSavedLogo();
+            applyLanguage();
+            updateSavedCounter();
+            renderHeroBanner();
+            renderGrid();
+            if (typeof lucide !== 'undefined') {
+                lucide.createIcons();
+            }
+        }
+
+        // Refresh UI live whenever another device updates the cloud database
+        window.applyCloudSyncState = function() {
+            // Reset libraryItems to defaults before re-applying synced custom/deleted lists
+            const defaultsOnly = libraryItems.filter(i => !i.id.startsWith('custom-'));
+            libraryItems.length = 0;
+            libraryItems.push(...defaultsOnly);
+            loadCustomItems();
+            loadVideos();
+            loadSavedLogo();
+            renderHeroBanner();
+            renderGrid();
+            if (document.getElementById('adminModal') && !document.getElementById('adminModal').classList.contains('hidden')) {
+                renderAdminList();
+                renderAdminVideoList();
+            }
+        };
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+    </script>
+</body>
+</html>
